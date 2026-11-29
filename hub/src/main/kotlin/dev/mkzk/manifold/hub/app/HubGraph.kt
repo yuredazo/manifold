@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.SharedPreferences
 import android.hardware.camera2.CameraManager
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Process
@@ -24,6 +28,7 @@ import dev.mkzk.manifold.hub.screen.ScreenShare
 import dev.mkzk.manifold.hub.update.SessionInstaller
 import dev.mkzk.manifold.hub.update.Updater
 import java.io.Closeable
+import java.util.concurrent.ConcurrentHashMap
 
 private const val BOOK_KEY = "book"
 private const val PRIVATE_KEY = "private"
@@ -65,6 +70,7 @@ internal class HubGraph(app: Application) {
             registry,
             multicast = { wifi?.let { holdMulticast(it) } },
             profile = { streamPreference.profile.value },
+            mobileInterfaces = app.getSystemService(ConnectivityManager::class.java)?.let(::watchMobileData) ?: { emptySet() },
         )
 
         val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
@@ -93,6 +99,22 @@ internal class HubGraph(app: Application) {
         val lock = wifi.createMulticastLock("manifold:discovery").apply { setReferenceCounted(false) }
         lock.acquire()
         return Closeable { if (lock.isHeld) lock.release() }
+    }
+
+    // Mobile data sits behind the carrier's NAT and gets a new address on every connection, so no device can dial it.
+    private fun watchMobileData(connectivity: ConnectivityManager): () -> Set<String> {
+        val interfaces = ConcurrentHashMap<android.net.Network, String>()
+        val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR).build()
+        connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+            override fun onLinkPropertiesChanged(network: android.net.Network, properties: LinkProperties) {
+                properties.interfaceName?.let { interfaces[network] = it }
+            }
+
+            override fun onLost(network: android.net.Network) {
+                interfaces.remove(network)
+            }
+        })
+        return { interfaces.values.toSet() }
     }
 
     /** The Keystore cannot hold X25519 keys before Android 13, so it seals the key instead of generating it. */

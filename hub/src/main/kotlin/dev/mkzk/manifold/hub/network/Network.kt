@@ -60,6 +60,7 @@ internal class Network(
     private val registry: Registry,
     multicast: () -> Closeable? = { null },
     private val profile: () -> StreamProfile = { StreamProfile.Balanced },
+    private val mobileInterfaces: () -> Set<String> = { emptySet() },
 ) {
 
     private val worker = HandlerThread("manifold-net", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
@@ -441,8 +442,10 @@ internal class Network(
     }
 
     private fun localAddresses(): List<String> = try {
+        val mobile = mobileInterfaces()
         NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
+            // Android puts the IPv4 address of an IPv6-only mobile network on a separate v4-<interface>.
+            .filter { it.isUp && !it.isLoopback && it.name.removePrefix("v4-") !in mobile }
             .flatMap { it.inetAddresses.toList() }
             .filterIsInstance<Inet4Address>()
             .mapNotNull { it.hostAddress }
