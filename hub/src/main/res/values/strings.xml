@@ -125,6 +125,9 @@
     <string name="camera_lock_hint">Keep the picture as it is now</string>
     <string name="camera_mirror">Mirror</string>
     <string name="camera_mirror_hint">Flip left and right</string>
+    <string name="camera_flash">Flash</string>
+    <string name="camera_flash_hint">Keep the light on</string>
+    <string name="camera_flash_none">This camera has no flash</string>
     <string name="camera_start">Start sharing</string>
     <string name="camera_stop">Stop sharing</string>
     <string name="camera_failed">The camera could not be shared.</string>

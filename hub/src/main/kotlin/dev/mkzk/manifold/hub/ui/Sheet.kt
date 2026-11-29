@@ -362,6 +362,7 @@ internal fun SheetListRow(
     subtitleLines: Int = 2,
     titleColor: Color = Color.Unspecified,
     selected: Boolean = false,
+    enabled: Boolean = true,
     role: Role = Role.Button,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -372,9 +373,10 @@ internal fun SheetListRow(
             .fillMaxWidth()
             .heightIn(min = 62.dp)
             .padding(horizontal = 6.dp)
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .clip(GroupRowShape)
             .then(if (selected) Modifier.background(scheme.primary.copy(alpha = 0.14f)) else Modifier)
-            .then(if (onClick != null) Modifier.clickable(role = role, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled, role = role, onClick = onClick) else Modifier)
             .padding(start = if (leading == null) 10.dp else 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

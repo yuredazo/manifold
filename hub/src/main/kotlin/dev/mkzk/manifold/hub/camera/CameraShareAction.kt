@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraFront
 import androidx.compose.material.icons.outlined.CameraRear
 import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.ScreenLockRotation
 import androidx.compose.material.icons.outlined.Videocam
@@ -62,6 +63,7 @@ internal fun CameraShareAction(cameraShare: CameraShare, watchersOf: (feed: Stri
 
     if (!sheetOpen) return
     val canFlip = remember { cameraShare.canFlip }
+    val lensesWithFlash = remember { cameraShare.lensesWithFlash }
     val front = state.lens == Lens.Front
     Sheet(onDismiss = { sheetOpen = false }) { modal ->
         SheetTitle(stringResource(if (state.sharing) R.string.camera_sharing_title else R.string.camera_share))
@@ -102,6 +104,17 @@ internal fun CameraShareAction(cameraShare: CameraShare, watchersOf: (feed: Stri
                 leading = { SquareIcon(Icons.Outlined.Flip, active = state.mirrored) },
                 trailing = { Switch(checked = state.mirrored, onCheckedChange = null) },
                 onClick = { cameraShare.setMirrored(!state.mirrored) },
+            )
+            SheetListDivider()
+            val canLight = state.lens in lensesWithFlash
+            SheetListRow(
+                title = stringResource(R.string.camera_flash),
+                subtitle = stringResource(if (canLight) R.string.camera_flash_hint else R.string.camera_flash_none),
+                enabled = canLight,
+                role = Role.Switch,
+                leading = { SquareIcon(Icons.Outlined.FlashlightOn, active = state.flash && canLight) },
+                trailing = { Switch(checked = state.flash && canLight, onCheckedChange = null, enabled = canLight) },
+                onClick = { cameraShare.setFlash(!state.flash) },
             )
         }
         if (state.sharing) {

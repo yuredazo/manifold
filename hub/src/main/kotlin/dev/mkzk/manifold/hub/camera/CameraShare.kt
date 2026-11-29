@@ -71,18 +71,21 @@ internal class CameraShare(
         val lens: Lens = Lens.Back,
         val locked: Boolean = false,
         val mirrored: Boolean = false,
+        val flash: Boolean = false,
         val taken: Boolean = false,
         val failed: Boolean = false,
         val feed: String? = null,
     )
 
-    private class Source(val id: String, val buffer: FrameSize, val sensorTurn: Int, val front: Boolean, val fps: Range<Int>?)
+    private class Source(val id: String, val buffer: FrameSize, val sensorTurn: Int, val front: Boolean, val fps: Range<Int>?, val flash: Boolean)
 
     private var mirroredLenses = savedMirrored
     private val current = MutableStateFlow(State(locked = savedLocked, mirrored = Lens.Back in savedMirrored))
     val state: StateFlow<State> = current
 
     val canFlip: Boolean by lazy { Lens.entries.all { sourceFor(it) != null } }
+
+    val lensesWithFlash: Set<Lens> by lazy { Lens.entries.filter { sourceFor(it)?.flash == true }.toSet() }
 
     private var session: Session? = null
     private var onStopped: () -> Unit = {}
@@ -93,7 +96,7 @@ internal class CameraShare(
         this.onStopped = onStopped
         try {
             val chosen = current.value
-            val started = Session(context.applicationContext, chosen.lens, chosen.locked, chosen.mirrored)
+            val started = Session(context.applicationContext, chosen.lens, chosen.locked, chosen.mirrored, chosen.flash)
             session = started
             current.update { it.copy(sharing = true, taken = false, feed = started.feed) }
         } catch (e: RuntimeException) {
@@ -108,7 +111,7 @@ internal class CameraShare(
         val ended = session ?: return
         session = null
         ended.close()
-        current.update { it.copy(sharing = false, taken = false, feed = null) }
+        current.update { it.copy(sharing = false, flash = false, taken = false, feed = null) }
         finish()
     }
 
@@ -134,6 +137,12 @@ internal class CameraShare(
         current.update { it.copy(mirrored = mirrored) }
         save(current.value.locked, mirroredLenses)
         session?.mirror(mirrored)
+    }
+
+    @Synchronized
+    fun setFlash(on: Boolean) {
+        current.update { it.copy(flash = on) }
+        session?.light(on)
     }
 
     fun clearFailure() {
@@ -164,7 +173,8 @@ internal class CameraShare(
                 val fps = traits.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
                     .filter { FEED_FPS in it }
                     .maxWithOrNull(compareBy({ it.upper == FEED_FPS }, { it.lower }))
-                Source(id, buffer, traits.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0, lens == Lens.Front, fps)
+                val flash = traits.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                Source(id, buffer, traits.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0, lens == Lens.Front, fps, flash)
             }
         } catch (e: CameraAccessException) {
             Log.w(TAG, "cannot read the cameras", e)
@@ -173,7 +183,13 @@ internal class CameraShare(
     }
 
     // Everything that touches the camera or the fields below runs on the session's own thread.
-    private inner class Session(context: Context, lens: Lens, private var locked: Boolean, private var mirrored: Boolean) : SenderLink {
+    private inner class Session(
+        context: Context,
+        lens: Lens,
+        private var locked: Boolean,
+        private var mirrored: Boolean,
+        private var flash: Boolean,
+    ) : SenderLink {
         override val key = Any()
 
         private val ownUid = Process.myUid()
@@ -187,6 +203,7 @@ internal class CameraShare(
         private val onCamera = Executor { handler.post(it) }
         private val watching = HashSet<String>()
         private var device: CameraDevice? = null
+        private var capture: CameraCaptureSession? = null
         private var opening = false
         @Volatile private var closed = false
 
@@ -291,6 +308,13 @@ internal class CameraShare(
             }
         }
 
+        fun light(on: Boolean) {
+            handler.post {
+                flash = on
+                repeatCapture()
+            }
+        }
+
         fun close() {
             closed = true
             tilt.disable()
@@ -327,16 +351,8 @@ internal class CameraShare(
                         session.close()
                         return
                     }
-                    try {
-                        val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                            addTarget(fanout.surface)
-                            source.fps?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
-                        }
-                        session.setRepeatingRequest(request.build(), null, handler)
-                    } catch (e: CameraAccessException) {
-                        Log.w(TAG, "camera ${camera.id} went away while starting: ${e.message}")
-                        if (lost(camera)) setTaken(true)
-                    }
+                    capture = session
+                    repeatCapture()
                 }
 
                 override fun onConfigureFailed(session: CameraCaptureSession) {
@@ -353,17 +369,35 @@ internal class CameraShare(
             }
         }
 
+        private fun repeatCapture() {
+            val camera = device ?: return
+            val session = capture ?: return
+            try {
+                val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                    addTarget(fanout.surface)
+                    source.fps?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
+                    if (flash && source.flash) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                }
+                session.setRepeatingRequest(request.build(), null, handler)
+            } catch (e: CameraAccessException) {
+                Log.w(TAG, "camera ${camera.id} went away: ${e.message}")
+                if (lost(camera)) setTaken(true)
+            }
+        }
+
         // False for a camera this session already let go of, such as the other lens after a flip.
         private fun lost(camera: CameraDevice): Boolean {
             camera.close()
             if (device !== camera) return false
             device = null
+            capture = null
             return true
         }
 
         private fun closeCamera() {
             device?.close()
             device = null
+            capture = null
         }
 
         // A locked share still takes the first reading, so it keeps the way the phone was held when it started.
