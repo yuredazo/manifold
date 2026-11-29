@@ -2951,7 +2951,7 @@ dependencies = [
 
 [[package]]
 name = "manifold-hub"
-version = "1.8.2"
+version = "1.8.3"
 dependencies = [
  "cc",
  "embed-resource",
