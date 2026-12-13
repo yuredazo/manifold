@@ -117,7 +117,7 @@ internal fun HubShell(
                                     CameraShareRow(graph.cameraShare, watchersOf, startCameraShare)
                                 }
                                 Tab.Apps -> AppsScreen(graph.registry, snapshot.apps, snapshot.pending, belowBar)
-                                Tab.Devices -> DevicesScreen(network, graph.streamPreference, networkState, devices, Modifier.padding(belowBar))
+                                Tab.Devices -> DevicesScreen(network, graph.streamPreference, networkState, devices, belowBar)
                             }
                         }
                         TabBar(

@@ -58,6 +58,7 @@
     <string name="device_address">Address</string>
     <string name="device_offers">Feeds on offer: %1$d</string>
     <string name="device_streams">Streams</string>
+    <string name="device_details">Details</string>
     <string name="device_offers_nothing">Offers no feeds right now</string>
     <string name="device_unpair">Unpair</string>
     <string name="device_refused_not_shared">%1$s: turn on Let it watch what I share on that device.</string>
@@ -273,10 +274,13 @@
     <string name="ack_coroutines">Runs background work in the hub.</string>
     <string name="stream_low_title">Lowest delay</string>
     <string name="stream_low_body">About 0.1 s, may stutter on weak Wi-Fi.</string>
+    <string name="stream_low_short">About 0.1 s</string>
     <string name="stream_balanced_title">Balanced</string>
     <string name="stream_balanced_body">About 0.3 s, steady.</string>
+    <string name="stream_balanced_short">About 0.3 s</string>
     <string name="stream_smooth_title">Smoothest</string>
     <string name="stream_smooth_body">About 1 s, fewest stutters.</string>
+    <string name="stream_smooth_short">About 1 s</string>
     <string name="settings_notifications">Notify me about requests</string>
     <string name="settings_notifications_on">When an app asks to watch</string>
     <string name="settings_notifications_off">Off, requests go unseen</string>

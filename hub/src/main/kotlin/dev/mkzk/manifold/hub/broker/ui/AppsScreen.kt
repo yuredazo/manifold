@@ -4,11 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,6 +49,7 @@ import dev.mkzk.manifold.hub.ui.Gutter
 import dev.mkzk.manifold.hub.ui.ListRow
 import dev.mkzk.manifold.hub.ui.Panel
 import dev.mkzk.manifold.hub.ui.Sheet
+import dev.mkzk.manifold.hub.ui.SheetHeader
 import dev.mkzk.manifold.hub.ui.SheetList
 import dev.mkzk.manifold.hub.ui.SheetListRow
 import dev.mkzk.manifold.hub.ui.SquareIcon
@@ -152,13 +149,7 @@ private fun look(access: Access) = when (access) {
 @Composable
 private fun AccessSheet(app: AppRow, onPick: (Access) -> Unit, onDismiss: () -> Unit) {
     Sheet(onDismiss) { modal ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(app.packageName, 48.dp)
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(app.app, style = outfit(18, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(app.packageName, style = outfit(13, color = TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        SheetHeader(app.app, app.packageName) { AppIcon(app.packageName, 48.dp) }
         SheetList {
             listOf(Access.ALLOWED, Access.ASK, Access.BLOCKED).forEach { option ->
                 val shown = look(option)

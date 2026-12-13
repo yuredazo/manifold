@@ -5,41 +5,26 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Upload
-import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,15 +38,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.CircleAlert
+import com.composables.icons.lucide.Copy
+import com.composables.icons.lucide.Download
+import com.composables.icons.lucide.FingerprintPattern
+import com.composables.icons.lucide.Globe
+import com.composables.icons.lucide.Keyboard
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Monitor
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Upload
+import com.composables.icons.lucide.Wifi
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.network.Network
 import dev.mkzk.manifold.hub.network.NetworkService
@@ -80,28 +82,39 @@ import dev.mkzk.manifold.hub.ui.ButtonKind
 import dev.mkzk.manifold.hub.ui.ChoiceModal
 import dev.mkzk.manifold.hub.ui.ConfirmModal
 import dev.mkzk.manifold.hub.ui.EmptyNotice
+import dev.mkzk.manifold.hub.ui.Gutter
 import dev.mkzk.manifold.hub.ui.IconBadge
 import dev.mkzk.manifold.hub.ui.ListRow
 import dev.mkzk.manifold.hub.ui.ModalAction
 import dev.mkzk.manifold.hub.ui.ModalButton
+import dev.mkzk.manifold.hub.ui.Outfit
 import dev.mkzk.manifold.hub.ui.Panel
 import dev.mkzk.manifold.hub.ui.Sheet
+import dev.mkzk.manifold.hub.ui.SheetHeader
 import dev.mkzk.manifold.hub.ui.SheetList
 import dev.mkzk.manifold.hub.ui.SheetListRow
 import dev.mkzk.manifold.hub.ui.SheetNote
-import dev.mkzk.manifold.hub.ui.SheetTitle
+import dev.mkzk.manifold.hub.ui.SmallButton
 import dev.mkzk.manifold.hub.ui.SquareIcon
 import dev.mkzk.manifold.hub.ui.SwitchRow
 import dev.mkzk.manifold.hub.ui.TextModal
-import dev.mkzk.manifold.hub.ui.secondaryText
+import dev.mkzk.manifold.hub.ui.TextSecondary
+import dev.mkzk.manifold.hub.ui.Zinc50
+import dev.mkzk.manifold.hub.ui.Zinc800
+import dev.mkzk.manifold.hub.ui.Zinc950
+import dev.mkzk.manifold.hub.ui.outfit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val PairButtonHeight = 48.dp
+private val PairButtonGap = 12.dp
+private val ReadoutShape = RoundedCornerShape(16.dp)
+private val CodeStyle = TextStyle(fontFamily = Outfit, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, letterSpacing = 6.sp, color = Zinc50, fontFeatureSettings = "tnum")
+
 @Composable
-internal fun DevicesScreen(network: Network, streaming: StreamPreference, state: NetworkState, devices: List<Device>, modifier: Modifier = Modifier) {
+internal fun DevicesScreen(network: Network, streaming: StreamPreference, state: NetworkState, devices: List<Device>, contentPadding: PaddingValues) {
     val context = LocalContext.current
     var typingAddress by remember { mutableStateOf(false) }
     var pairSheet by remember { mutableStateOf(false) }
@@ -115,11 +128,17 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val bottom = contentPadding.calculateBottomPadding()
+    Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(
+                start = Gutter,
+                end = Gutter,
+                top = contentPadding.calculateTopPadding() + 16.dp,
+                bottom = bottom + PairButtonHeight + PairButtonGap + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             item {
                 Panel(title = stringResource(R.string.devices_this_phone)) {
@@ -127,7 +146,7 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                         title = stringResource(R.string.devices_accept),
                         checked = state.listening,
                         onChange = { on -> if (on) NetworkService.start(context) else NetworkService.stop(context) },
-                        icon = Icons.Outlined.Wifi,
+                        icon = Lucide.Wifi,
                         subtitle = when {
                             !state.listening -> stringResource(R.string.devices_off)
                             state.addresses.isEmpty() -> stringResource(R.string.devices_no_address)
@@ -137,8 +156,8 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                     ListRow(
                         title = stringResource(R.string.devices_details),
                         subtitle = readableFingerprint(network.identity.fingerprint),
-                        leading = { IconBadge(Icons.Outlined.Fingerprint) },
-                        trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        leading = { IconBadge(Lucide.FingerprintPattern) },
+                        trailing = { Chevron() },
                         onClick = { detailsSheet = true },
                     )
                     DelayRow(streaming)
@@ -147,7 +166,7 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
             item {
                 Panel(title = stringResource(R.string.devices_paired_header)) {
                     if (devices.isEmpty()) {
-                        EmptyNotice(Icons.Outlined.Devices, stringResource(R.string.devices_none_title), stringResource(R.string.devices_none_body))
+                        EmptyNotice(Lucide.Monitor, stringResource(R.string.devices_none_title), stringResource(R.string.devices_none_body))
                     }
                     devices.forEachIndexed { index, device ->
                         DeviceRow(device, online = device.publicKey in state.online, latency = state.latencyMs[device.publicKey], onClick = { openDevice = device.publicKey })
@@ -155,15 +174,22 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                 }
             }
         }
-        ExtendedFloatingActionButton(
-            onClick = { pairSheet = true },
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text(stringResource(R.string.devices_pair)) },
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = Gutter, end = Gutter, bottom = bottom + PairButtonGap)
+                .fillMaxWidth()
+                .height(PairButtonHeight)
+                .shadow(6.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Zinc50)
+                .clickable(role = Role.Button) { pairSheet = true },
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Lucide.Plus, contentDescription = null, tint = Zinc950, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.devices_pair), style = outfit(16, FontWeight.Medium, Zinc950))
+        }
     }
 
     if (pairSheet) {
@@ -173,14 +199,14 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                 onDispose { network.stopListeningForNearby() }
             }
             val nearby by network.nearby.collectAsStateWithLifecycle()
-            SheetTitle(stringResource(R.string.devices_pair))
-            SheetList(label = stringResource(R.string.pair_nearby_title), meta = nearby.size.takeIf { it > 0 }?.toString()) {
+            SheetHeader(stringResource(R.string.devices_pair))
+            SheetList(label = stringResource(R.string.pair_nearby_title)) {
                 if (nearby.isEmpty()) {
                     SheetListRow(
                         title = stringResource(R.string.pair_nearby_looking),
                         subtitle = stringResource(R.string.pair_nearby_hint),
                         onClick = null,
-                        leading = { SquareIcon(Icons.Outlined.Search) },
+                        leading = { SquareIcon(Lucide.Search) },
                         trailing = { CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) },
                     )
                 }
@@ -188,8 +214,8 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                     SheetListRow(
                         title = found.name,
                         subtitle = "${found.host} · ${readableFingerprint(found.id)}",
-                        leading = { SquareIcon(Icons.Outlined.Devices) },
-                        trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                        leading = { SquareIcon(Lucide.Monitor) },
+                        trailing = { Chevron() },
                         onClick = {
                             modal.close {
                                 pairSheet = false
@@ -204,8 +230,8 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                 SheetListRow(
                     title = stringResource(R.string.pair_enter_title),
                     subtitle = stringResource(R.string.pair_enter_body),
-                    leading = { SquareIcon(Icons.Outlined.Keyboard) },
-                    trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                    leading = { SquareIcon(Lucide.Keyboard) },
+                    trailing = { Chevron() },
                     onClick = {
                         modal.close {
                             pairSheet = false
@@ -219,14 +245,14 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                         title = stringResource(R.string.devices_pairing_open, "%d:%02d".format(openFor / 60_000, openFor / 1000 % 60)),
                         subtitle = stringResource(R.string.pair_open_hint),
                         onClick = null,
-                        leading = { SquareIcon(Icons.Outlined.Wifi, active = true) },
-                        trailing = { TextButton(onClick = network::closePairing) { Text(stringResource(R.string.common_close)) } },
+                        leading = { SquareIcon(Lucide.Wifi, active = true) },
+                        trailing = { SmallButton(stringResource(R.string.common_close), onClick = network::closePairing) },
                     )
                 } else {
                     SheetListRow(
                         title = stringResource(R.string.pair_show_title),
                         subtitle = stringResource(R.string.pair_show_body),
-                        leading = { SquareIcon(Icons.Outlined.Wifi) },
+                        leading = { SquareIcon(Lucide.Wifi) },
                         onClick = {
                             NetworkService.start(context)
                             network.openPairing()
@@ -239,13 +265,13 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
 
     if (detailsSheet) {
         Sheet(onDismiss = { detailsSheet = false }) {
-            SheetTitle(stringResource(R.string.devices_details))
+            SheetHeader(stringResource(R.string.devices_details))
             SheetList {
                 SheetListRow(
                     title = stringResource(R.string.device_fingerprint),
                     subtitle = readableFingerprint(network.identity.fingerprint),
                     onClick = null,
-                    leading = { SquareIcon(Icons.Outlined.Fingerprint) },
+                    leading = { SquareIcon(Lucide.FingerprintPattern) },
                 )
                 if (state.listening) {
                     state.addresses.forEach {
@@ -296,10 +322,8 @@ private fun DeviceRow(device: Device, online: Boolean, latency: Int?, onClick: (
     ListRow(
         title = device.name,
         subtitle = summary,
-        leading = { IconBadge(Icons.Outlined.Devices, active = online) },
-        trailing = {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-        },
+        leading = { IconBadge(Lucide.Monitor, active = online) },
+        trailing = { Chevron() },
         onClick = onClick,
     )
 }
@@ -321,13 +345,13 @@ private fun DeviceSheet(
             stringResource(if (online) R.string.device_online else R.string.device_offline),
             latency?.takeIf { online }?.let { stringResource(R.string.device_latency, it) },
         ).joinToString(" · ").replaceFirstChar { it.uppercase() }
-        SheetTitle(device.name, subtitle = status)
+        SheetHeader(device.name, status) { IconBadge(Lucide.Monitor, active = online) }
         SheetList {
             SheetListRow(
                 title = stringResource(R.string.device_receive),
                 subtitle = if (online && device.receive) offersText(offered) else stringResource(R.string.device_receive_hint),
                 role = Role.Switch,
-                leading = { SquareIcon(Icons.Outlined.Download, active = device.receive) },
+                leading = { SquareIcon(Lucide.Download, active = device.receive) },
                 trailing = { Switch(checked = device.receive, onCheckedChange = null) },
                 onClick = { network.setReceive(device.publicKey, !device.receive) },
             )
@@ -335,32 +359,35 @@ private fun DeviceSheet(
                 title = stringResource(R.string.device_send),
                 subtitle = stringResource(R.string.device_send_hint),
                 role = Role.Switch,
-                leading = { SquareIcon(Icons.Outlined.Upload, active = device.send) },
+                leading = { SquareIcon(Lucide.Upload, active = device.send) },
                 trailing = { Switch(checked = device.send, onCheckedChange = null) },
                 onClick = { network.setSend(device.publicKey, !device.send) },
             )
         }
         if (streams.isNotEmpty()) {
             SheetList(label = stringResource(R.string.device_streams)) {
-                streams.forEachIndexed { index, stream ->
-                    StreamReadout(stream)
+                Column(
+                    Modifier.fillMaxWidth().background(Zinc800, ReadoutShape).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    streams.forEach { StreamReadout(it) }
                 }
             }
         }
         refused.forEach { (feed, reason) ->
-            Banner(Icons.Outlined.ErrorOutline, error = true) {
-                Text(stringResource(refusalText(reason), feed), style = MaterialTheme.typography.bodySmall)
+            Banner(Lucide.CircleAlert, error = true) {
+                Text(stringResource(refusalText(reason), feed), style = outfit(13))
             }
         }
-        SheetList {
+        SheetList(label = stringResource(R.string.device_details)) {
             SheetListRow(
                 title = stringResource(R.string.device_fingerprint),
                 subtitle = readableFingerprint(device.fingerprint),
                 onClick = null,
-                leading = { SquareIcon(Icons.Outlined.Fingerprint) },
+                leading = { SquareIcon(Lucide.FingerprintPattern) },
             )
             device.address?.let {
-                SheetListRow(title = stringResource(R.string.device_address), subtitle = it, onClick = null, leading = { SquareIcon(Icons.Outlined.Wifi) })
+                SheetListRow(title = stringResource(R.string.device_address), subtitle = it, onClick = null, leading = { SquareIcon(Lucide.Wifi) })
             }
         }
         ModalButton(stringResource(R.string.device_unpair), ButtonKind.Danger, Modifier.fillMaxWidth()) { confirming = true }
@@ -388,8 +415,8 @@ private fun AddressRow(label: String, address: String) {
     SheetListRow(
         title = label,
         subtitle = address,
-        leading = { SquareIcon(Icons.Outlined.Wifi) },
-        trailing = { Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.address_copy), modifier = Modifier.size(18.dp)) },
+        leading = { SquareIcon(Lucide.Wifi) },
+        trailing = { Icon(Lucide.Copy, contentDescription = stringResource(R.string.address_copy), modifier = Modifier.size(18.dp)) },
         onClick = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText(label, address))
@@ -413,7 +440,7 @@ private fun PublicAddress(port: Int) {
     SheetListRow(
         title = stringResource(R.string.address_public),
         subtitle = if (failed) stringResource(R.string.address_failed) else stringResource(if (looking) R.string.address_looking else R.string.address_lookup),
-        leading = { SquareIcon(Icons.Outlined.Public) },
+        leading = { SquareIcon(Lucide.Globe) },
         onClick = if (looking) {
             null
         } else {
@@ -443,9 +470,9 @@ private fun refusalText(reason: Control.Refusal) = when (reason) {
 
 @Composable
 private fun StreamReadout(stream: StreamSnapshot) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(stream.headline(), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-        Text(stream.details(), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = secondaryText())
+    Column {
+        Text(stream.headline(), style = outfit(13).copy(fontFamily = FontFamily.Monospace))
+        Text(stream.details(), style = outfit(12, color = TextSecondary).copy(fontFamily = FontFamily.Monospace))
     }
 }
 
@@ -490,13 +517,9 @@ private fun PairingDialog(pairing: PairingUi, network: Network) {
                 onDismiss = {},
                 dismissible = false,
                 body = {
-                    Text(
-                        pairing.code.chunked(3).joinToString(" "),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontFamily = FontFamily.Monospace,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    )
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)) {
+                        pairing.code.chunked(3).forEach { Text(it, style = CodeStyle) }
+                    }
                 },
             )
             is PairingUi.Failed -> ChoiceModal(
@@ -514,4 +537,9 @@ private fun Spinner() {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
     }
+}
+
+@Composable
+private fun Chevron() {
+    Icon(Lucide.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
 }

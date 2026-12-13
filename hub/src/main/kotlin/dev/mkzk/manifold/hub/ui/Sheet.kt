@@ -304,6 +304,17 @@ internal fun SheetTitle(text: String, modifier: Modifier = Modifier, subtitle: S
 }
 
 @Composable
+internal fun SheetHeader(title: String, subtitle: String? = null, leading: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        leading?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(title, style = outfit(18, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = outfit(13, color = TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 internal fun SheetNote(text: String, modifier: Modifier = Modifier) {
     Text(text, style = outfit(13, color = TextSecondary, balanced = true), textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp))
 }
