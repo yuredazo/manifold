@@ -4,6 +4,7 @@ import dev.mkzk.manifold.hub.network.protocol.Address
 import dev.mkzk.manifold.hub.network.protocol.Control
 import dev.mkzk.manifold.hub.network.protocol.Device
 import dev.mkzk.manifold.hub.network.protocol.FeedInfo
+import dev.mkzk.manifold.hub.network.protocol.Frame
 import dev.mkzk.manifold.hub.network.protocol.Identity
 import dev.mkzk.manifold.hub.network.protocol.MouseButton
 import dev.mkzk.manifold.hub.network.protocol.PadState
@@ -26,6 +27,8 @@ internal class NativeEndpoint(
     private val log: (String) -> Unit = {},
     // Video and audio, which a sender may drop when it falls behind. Everything else goes through transmit.
     private val transmitMedia: (Address, ByteArray) -> Unit = transmit,
+    // The streams' clock, as the encoders and decoders count.
+    private val nanoClock: () -> Long = System::nanoTime,
 ) : AutoCloseable {
     interface Listener {
         fun onPairingCode(address: Address, remoteName: String, code: String) {}
@@ -61,13 +64,14 @@ internal class NativeEndpoint(
 
         fun onClipboard(device: Device, part: Control.Clipboard) {}
 
-        fun onNack(device: Device, nack: Control.Nack) {}
-
         fun onStreamReport(device: Device, report: Control.StreamReport) {}
 
         fun onSenderStats(device: Device, stats: Control.SenderStats) {}
 
-        fun onVideo(device: Device, streamId: Int, fragment: ByteArray) {}
+        // Whole frames of a watched stream, and what the stream counted on the way, for its statistics.
+        fun onReceived(device: Device, streamId: Int, counts: StreamCounts, frames: List<ReceivedFrame>) {}
+
+        fun onBitrate(device: Device, streamId: Int, kbps: Int) {}
 
         // timestamp counts 90 kHz ticks on the same clock as the picture's.
         fun onAudio(device: Device, streamId: Int, timestamp: Int, frame: ByteArray) {}
@@ -140,8 +144,23 @@ internal class NativeEndpoint(
 
     fun sendSenderStats(publicKey: String, stats: Control.SenderStats) = send(publicKey, stats)
 
-    fun sendVideo(publicKey: String, streamId: Int, fragments: List<ByteArray>) =
-        handle(Core.sendVideo(handle, clock(), publicKey, streamId, fragments.toTypedArray()))
+    fun startSending(publicKey: String, streamId: Int, minKbps: Int, maxKbps: Int) = Core.startSending(handle, publicKey, streamId, minKbps, maxKbps)
+
+    fun stopSending(publicKey: String, streamId: Int) = Core.stopSending(handle, publicKey, streamId)
+
+    fun sendFrame(publicKey: String, streamId: Int, frame: Frame, producedNs: Long) =
+        handle(Core.sendFrame(handle, clock(), producedNs, publicKey, streamId, frame.id, frame.timestamp, frame.keyframe, frame.encoded))
+
+    fun watch(publicKey: String, streamId: Int, decoding: Boolean) = Core.watch(handle, publicKey, streamId, decoding)
+
+    fun unwatch(publicKey: String, streamId: Int) = Core.unwatch(handle, publicKey, streamId)
+
+    fun needKeyframe(publicKey: String, streamId: Int) = Core.needKeyframe(handle, publicKey, streamId)
+
+    fun tune(publicKey: String, streamId: Int, nackIntervalNs: Long, maxWaitNs: Long, keyframeMaxWaitNs: Long) =
+        Core.tune(handle, publicKey, streamId, nackIntervalNs, maxWaitNs, keyframeMaxWaitNs)
+
+    fun poll() = handle(Core.poll(handle, clock(), nanoClock()))
 
     fun sendAudio(publicKey: String, streamId: Int, timestamp: Int, frame: ByteArray) =
         handle(Core.sendAudio(handle, clock(), publicKey, streamId, timestamp, frame))
@@ -155,7 +174,7 @@ internal class NativeEndpoint(
     // What arrives is from anyone on the network, so a failure in the core is logged rather than allowed to stop the network thread.
     fun onDatagram(from: Address, datagram: ByteArray) {
         try {
-            handle(Core.datagram(handle, clock(), from.host, from.port, datagram))
+            handle(Core.datagram(handle, clock(), nanoClock(), from.host, from.port, datagram))
         } catch (failure: IllegalStateException) {
             log("a datagram from $from failed in the core: ${failure.message}")
         }
@@ -178,21 +197,32 @@ internal class NativeEndpoint(
         handle(Core.command(handle, clock(), command.toString()))
     }
 
-    // Laid out by the core's output(): datagrams, then media to send, then video and audio that arrived, then JSON.
+    // Laid out by the core's output(): datagrams, media to send, audio that arrived, each received stream's counts and frames, then JSON.
     private fun handle(output: ByteArray) {
         val buffer = ByteBuffer.wrap(output)
-        repeat(buffer.int) { transmit(Address(buffer.text(), buffer.short.toInt() and 0xFFFF), buffer.bytes()) }
-        repeat(buffer.int) { transmitMedia(Address(buffer.text(), buffer.short.toInt() and 0xFFFF), buffer.bytes()) }
-        val media = List(buffer.int) { Media(buffer.get().toInt(), buffer.text(), buffer.short.toInt() and 0xFFFF, buffer.int, buffer.bytes()) }
+        repeat(buffer.int) { transmit(Address(buffer.text(), buffer.unsignedShort()), buffer.bytes()) }
+        repeat(buffer.int) { transmitMedia(Address(buffer.text(), buffer.unsignedShort()), buffer.bytes()) }
+        val audio = List(buffer.int) { Audio(buffer.text(), buffer.unsignedShort(), buffer.int, buffer.bytes()) }
+        val received = List(buffer.int) {
+            val key = buffer.text()
+            val streamId = buffer.unsignedShort()
+            val counts = StreamCounts(buffer.int, buffer.int.toLong() and 0xFFFF_FFFFL, buffer.int, buffer.int, buffer.get().toInt() != 0)
+            val frames = List(buffer.int) {
+                val id = buffer.int
+                val timestamp = buffer.int
+                val keyframe = buffer.get().toInt() != 0
+                val assemblyNs = buffer.long
+                ReceivedFrame(Frame(id, timestamp, keyframe, buffer.bytes()), assemblyNs)
+            }
+            Received(key, streamId, counts, frames)
+        }
         val report = JSONObject(String(buffer.bytes(), Charsets.UTF_8))
         report.optJSONObject("book")?.let { book ->
             flow.value = devicesOf(book.getJSONArray("devices"))
             save(book.getString("saved"))
         }
-        for (item in media) {
-            val from = find(item.publicKey) ?: continue
-            if (item.kind == VIDEO) listener.onVideo(from, item.streamId, item.bytes) else listener.onAudio(from, item.streamId, item.timestamp, item.bytes)
-        }
+        for (item in audio) find(item.publicKey)?.let { listener.onAudio(it, item.streamId, item.timestamp, item.frame) }
+        for (item in received) find(item.publicKey)?.let { listener.onReceived(it, item.streamId, item.counts, item.frames) }
         val events = report.getJSONArray("events")
         for (index in 0 until events.length()) dispatch(events.getJSONObject(index))
     }
@@ -208,6 +238,7 @@ internal class NativeEndpoint(
             "linkResumed" -> listener.onLinkResumed(device)
             "connectFailed" -> listener.onConnectFailed(device)
             "log" -> log(event.getString("text"))
+            "bitrate" -> find(event.getString("publicKey"))?.let { listener.onBitrate(it, event.getInt("streamId"), event.getInt("kbps")) }
             "control" -> when (val control = controlOf(event.getJSONObject("control"))) {
                 is Control.FeedList -> listener.onFeeds(device, control.feeds)
                 is Control.Addresses -> listener.onAddresses(device, control.addresses)
@@ -218,7 +249,6 @@ internal class NativeEndpoint(
                 is Control.PointerCaptured -> listener.onPointerCaptured(device, control.streamId, control.captured)
                 is Control.Rumble -> listener.onRumble(device, control)
                 is Control.Clipboard -> listener.onClipboard(device, control)
-                is Control.Nack -> listener.onNack(device, control)
                 is Control.StreamReport -> listener.onStreamReport(device, control)
                 is Control.SenderStats -> listener.onSenderStats(device, control)
                 else -> {}
@@ -226,15 +256,22 @@ internal class NativeEndpoint(
         }
     }
 
-    private class Media(val kind: Int, val publicKey: String, val streamId: Int, val timestamp: Int, val bytes: ByteArray)
+    private class Audio(val publicKey: String, val streamId: Int, val timestamp: Int, val frame: ByteArray)
+
+    private class Received(val publicKey: String, val streamId: Int, val counts: StreamCounts, val frames: List<ReceivedFrame>)
 
     companion object {
         const val PAIRING_WINDOW_MS = 120_000L
-        private const val VIDEO = 1
     }
 }
 
-private fun ByteBuffer.text(): String = ByteArray(short.toInt() and 0xFFFF).also(::get).toString(Charsets.UTF_8)
+internal class ReceivedFrame(val frame: Frame, val assemblyNs: Long)
+
+internal class StreamCounts(val fragments: Int, val bytes: Long, val resends: Int, val lost: Int, val keyframeAsked: Boolean)
+
+private fun ByteBuffer.unsignedShort(): Int = short.toInt() and 0xFFFF
+
+private fun ByteBuffer.text(): String = ByteArray(unsignedShort()).also(::get).toString(Charsets.UTF_8)
 
 private fun ByteBuffer.bytes(): ByteArray = ByteArray(int).also(::get)
 

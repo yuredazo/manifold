@@ -1,32 +1,70 @@
 mod json;
+mod streams;
 
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JClass, JObjectArray, JString};
+use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jboolean, jbyteArray, jdouble, jint, jlong, jstring};
 use json::{Parsed, address, device, device_from, field, flag, number, text};
+use manifold_protocol::beacon::{self, Beacon};
+use manifold_protocol::control::Control;
 use manifold_protocol::crypto::KeyPair;
 use manifold_protocol::devices::{DeviceBook, Identity};
 use manifold_protocol::endpoint::{Endpoint, Event};
+use manifold_protocol::video::{Frame, split};
 use manifold_protocol::wire::Address;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
+use streams::{Receiving, Sending};
 
-const VIDEO: u8 = 1;
-const AUDIO: u8 = 2;
+type Stream = (String, u16);
 
 struct Bridge {
     endpoint: Endpoint,
     now: Arc<AtomicI64>,
+    // The streams' own clock, in nanoseconds, as the encoders and decoders count.
+    now_ns: i64,
     saved: Arc<Mutex<Option<String>>>,
+    sending: HashMap<Stream, Sending>,
+    receiving: HashMap<Stream, Receiving>,
 }
 
 impl Bridge {
-    // Every call hands back what it produced, so Kotlin never has to ask twice:
-    // datagrams to send, then media to send, then video and audio that arrived, then the other events and any change to the book as JSON.
+    // Every call hands back what it produced, so Kotlin never has to ask twice: datagrams to send, media to send, audio that
+    // arrived, whole frames, what each received stream counted, then the other events and any change to the book as JSON.
     fn output(&mut self) -> Vec<u8> {
+        let mut events = Vec::new();
+        let mut audio = Vec::new();
+        for event in self.endpoint.take_events() {
+            match &event {
+                Event::Video(from, stream_id, fragment) => {
+                    if let Some(stream) = self.receiving.get_mut(&(from.public_key.clone(), *stream_id)) {
+                        stream.fragment(fragment, self.now_ns);
+                    }
+                }
+                Event::Audio(from, stream_id, timestamp, frame) => audio.push((from.public_key.clone(), *stream_id, *timestamp, frame.clone())),
+                Event::Nack { device, stream_id, frame_id, indexes } => {
+                    if let Some(stream) = self.sending.get_mut(&(device.public_key.clone(), *stream_id)) {
+                        let fragments = stream.store.fragments(*frame_id, indexes);
+                        if !fragments.is_empty() {
+                            self.endpoint.send_video(&device.public_key, *stream_id, &fragments);
+                        }
+                    }
+                }
+                Event::StreamReport { device, stream_id, fragments, resend_requests, lost_frames, .. } => {
+                    if let Some(stream) = self.sending.get_mut(&(device.public_key.clone(), *stream_id))
+                        && let Some(kbps) = stream.rate.on_report(*fragments, *resend_requests, *lost_frames, self.now_ns)
+                    {
+                        events.push(json!({ "event": "bitrate", "publicKey": device.public_key, "streamId": stream_id, "kbps": kbps }));
+                    }
+                    events.extend(json::event(&event));
+                }
+                other => events.extend(json::event(other)),
+            }
+        }
         let mut out = Vec::new();
         for queue in [self.endpoint.take_outgoing(), self.endpoint.take_media()] {
             put_u32(&mut out, queue.len());
@@ -36,22 +74,32 @@ impl Bridge {
                 put_bytes(&mut out, &bytes);
             }
         }
-        let mut media = Vec::new();
-        let mut events = Vec::new();
-        for event in self.endpoint.take_events() {
-            match event {
-                Event::Video(from, stream_id, fragment) => media.push((VIDEO, from.public_key, stream_id, 0, fragment)),
-                Event::Audio(from, stream_id, timestamp, frame) => media.push((AUDIO, from.public_key, stream_id, timestamp, frame)),
-                other => events.extend(json::event(&other)),
-            }
-        }
-        put_u32(&mut out, media.len());
-        for (kind, key, stream_id, timestamp, bytes) in media {
-            out.push(kind);
+        put_u32(&mut out, audio.len());
+        for (key, stream_id, timestamp, frame) in audio {
             put_text(&mut out, &key);
             out.extend_from_slice(&stream_id.to_be_bytes());
             out.extend_from_slice(&timestamp.to_be_bytes());
-            put_bytes(&mut out, &bytes);
+            put_bytes(&mut out, &frame);
+        }
+        let changed: Vec<(&Stream, &mut Receiving)> = self.receiving.iter_mut().filter(|(_, stream)| stream.changed()).collect();
+        put_u32(&mut out, changed.len());
+        for ((key, stream_id), stream) in changed {
+            put_text(&mut out, key);
+            out.extend_from_slice(&stream_id.to_be_bytes());
+            let counts = std::mem::take(&mut stream.counts);
+            for value in [counts.fragments, counts.bytes.min(u32::MAX as u64) as u32, counts.resends, counts.lost] {
+                out.extend_from_slice(&value.to_be_bytes());
+            }
+            out.push(counts.keyframe_asked as u8);
+            let frames = std::mem::take(&mut stream.frames);
+            put_u32(&mut out, frames.len());
+            for assembled in frames {
+                out.extend_from_slice(&assembled.frame.id.to_be_bytes());
+                out.extend_from_slice(&assembled.frame.timestamp.to_be_bytes());
+                out.push(assembled.frame.keyframe as u8);
+                out.extend_from_slice(&assembled.assembly_time.to_be_bytes());
+                put_bytes(&mut out, &assembled.frame.encoded);
+            }
         }
         let mut report = json!({ "events": events });
         if let Some(saved) = self.saved.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take() {
@@ -59,6 +107,22 @@ impl Bridge {
         }
         put_bytes(&mut out, report.to_string().as_bytes());
         out
+    }
+
+    fn poll(&mut self) {
+        for ((key, stream_id), stream) in &mut self.receiving {
+            for (frame_id, indexes) in stream.poll(self.now_ns) {
+                self.endpoint.send_to(key, &Control::Nack { stream_id: *stream_id, frame_id, indexes });
+            }
+        }
+    }
+
+    fn ask_for_keyframes(&mut self, now_ms: i64) {
+        for ((key, stream_id), stream) in &mut self.receiving {
+            if stream.keyframe_due(now_ms) {
+                self.endpoint.send_to(key, &Control::KeyframeRequest(*stream_id));
+            }
+        }
     }
 
     fn devices(&self) -> Vec<Value> {
@@ -176,7 +240,7 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_create<'l>(
         let clock = Arc::new(AtomicI64::new(now));
         let reading = clock.clone();
         let endpoint = Endpoint::new(Identity { keys: KeyPair::from_private(private), name }, book, move || reading.load(Ordering::Relaxed), wall_clock);
-        Ok(Box::into_raw(Box::new(Bridge { endpoint, now: clock, saved })) as jlong)
+        Ok(Box::into_raw(Box::new(Bridge { endpoint, now: clock, now_ns: 0, saved, sending: HashMap::new(), receiving: HashMap::new() })) as jlong)
     })
 }
 
@@ -202,6 +266,7 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_datagram<'l>
     _: JClass<'l>,
     handle: jlong,
     now: jlong,
+    now_ns: jlong,
     host: JString<'l>,
     port: jint,
     datagram: JByteArray<'l>,
@@ -211,6 +276,7 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_datagram<'l>
         let datagram = bytes(env, &datagram)?;
         let bridge = bridge(handle);
         bridge.now.store(now, Ordering::Relaxed);
+        bridge.now_ns = now_ns;
         bridge.endpoint.on_datagram(from, &datagram);
         reply(env, handle)
     })
@@ -222,6 +288,7 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_tick<'l>(mut
         let bridge = bridge(handle);
         bridge.now.store(now, Ordering::Relaxed);
         bridge.endpoint.tick();
+        bridge.ask_for_keyframes(now);
         reply(env, handle)
     })
 }
@@ -238,26 +305,125 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_command<'l>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_sendVideo<'l>(
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_sendFrame<'l>(
     mut env: JNIEnv<'l>,
     _: JClass<'l>,
     handle: jlong,
     now: jlong,
+    produced_ns: jlong,
     public_key: JString<'l>,
     stream_id: jint,
-    fragments: JObjectArray<'l>,
+    id: jint,
+    timestamp: jint,
+    keyframe: jboolean,
+    encoded: JByteArray<'l>,
 ) -> jbyteArray {
     guarded(&mut env, std::ptr::null_mut(), |env| {
         let key = string(env, &public_key)?;
-        let count = env.get_array_length(&fragments).map_err(|error| error.to_string())?;
-        let mut list = Vec::with_capacity(count as usize);
-        for index in 0..count {
-            let item = JByteArray::from(env.get_object_array_element(&fragments, index).map_err(|error| error.to_string())?);
-            list.push(bytes(env, &item)?);
-        }
+        let frame = Frame { id, timestamp, keyframe: keyframe != 0, encoded: bytes(env, &encoded)? };
         let bridge = bridge(handle);
         bridge.now.store(now, Ordering::Relaxed);
-        bridge.endpoint.send_video(&key, stream_id as u16, &list);
+        let stream_id = stream_id as u16;
+        if let Some(stream) = bridge.sending.get_mut(&(key.clone(), stream_id)) {
+            let fragments = split(&frame);
+            stream.store.remember(frame.id, fragments.clone(), produced_ns);
+            bridge.endpoint.send_video(&key, stream_id, &fragments);
+        }
+        reply(env, handle)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_startSending<'l>(
+    mut env: JNIEnv<'l>,
+    _: JClass<'l>,
+    handle: jlong,
+    public_key: JString<'l>,
+    stream_id: jint,
+    min_kbps: jint,
+    max_kbps: jint,
+) {
+    guarded(&mut env, (), |env| {
+        let key = string(env, &public_key)?;
+        bridge(handle).sending.insert((key, stream_id as u16), Sending::new(min_kbps.max(1) as u32, max_kbps.max(min_kbps).max(1) as u32));
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_stopSending<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, public_key: JString<'l>, stream_id: jint) {
+    guarded(&mut env, (), |env| {
+        let key = string(env, &public_key)?;
+        bridge(handle).sending.remove(&(key, stream_id as u16));
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_watch<'l>(
+    mut env: JNIEnv<'l>,
+    _: JClass<'l>,
+    handle: jlong,
+    public_key: JString<'l>,
+    stream_id: jint,
+    decoding: jboolean,
+) {
+    guarded(&mut env, (), |env| {
+        let key = string(env, &public_key)?;
+        bridge(handle).receiving.insert((key, stream_id as u16), Receiving::new(decoding != 0));
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_unwatch<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, public_key: JString<'l>, stream_id: jint) {
+    guarded(&mut env, (), |env| {
+        let key = string(env, &public_key)?;
+        bridge(handle).receiving.remove(&(key, stream_id as u16));
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_needKeyframe<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, public_key: JString<'l>, stream_id: jint) {
+    guarded(&mut env, (), |env| {
+        let key = string(env, &public_key)?;
+        if let Some(stream) = bridge(handle).receiving.get_mut(&(key, stream_id as u16)) {
+            stream.buffer.needs_keyframe = true;
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_tune<'l>(
+    mut env: JNIEnv<'l>,
+    _: JClass<'l>,
+    handle: jlong,
+    public_key: JString<'l>,
+    stream_id: jint,
+    nack_interval_ns: jlong,
+    max_wait_ns: jlong,
+    keyframe_max_wait_ns: jlong,
+) {
+    guarded(&mut env, (), |env| {
+        let key = string(env, &public_key)?;
+        if let Some(stream) = bridge(handle).receiving.get_mut(&(key, stream_id as u16)) {
+            stream.buffer.nack_interval = nack_interval_ns;
+            stream.buffer.max_wait = max_wait_ns;
+            stream.buffer.keyframe_max_wait = keyframe_max_wait_ns;
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_poll<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, now: jlong, now_ns: jlong) -> jbyteArray {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let bridge = bridge(handle);
+        bridge.now.store(now, Ordering::Relaxed);
+        bridge.now_ns = now_ns;
+        bridge.poll();
         reply(env, handle)
     })
 }
@@ -296,4 +462,34 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_isLinked<'l>
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_isDialing<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, public_key: JString<'l>) -> jboolean {
     guarded(&mut env, 0, |env| Ok(bridge(handle).endpoint.is_dialing(&string(env, &public_key)?) as jboolean))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_newPrivateKey<'l>(mut env: JNIEnv<'l>, _: JClass<'l>) -> jbyteArray {
+    guarded(&mut env, std::ptr::null_mut(), |env| Ok(env.byte_array_from_slice(&KeyPair::generate().private).map_err(|error| error.to_string())?.into_raw()))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_publicKeyOf<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, private_key: JByteArray<'l>) -> jbyteArray {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let private: [u8; 32] = bytes(env, &private_key)?.try_into().map_err(|_| "the private key is not 32 bytes".to_string())?;
+        Ok(env.byte_array_from_slice(&KeyPair::from_private(private).public).map_err(|error| error.to_string())?.into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_encodeBeacon<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, id: JString<'l>, port: jint, name: JString<'l>) -> jbyteArray {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let found = Beacon { id: string(env, &id)?, port: u16::try_from(port).map_err(|_| format!("port {port}"))?, name: string(env, &name)? };
+        Ok(env.byte_array_from_slice(&beacon::encode(&found)).map_err(|error| error.to_string())?.into_raw())
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_decodeBeacon<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, datagram: JByteArray<'l>) -> jstring {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let Some(found) = beacon::decode(&bytes(env, &datagram)?) else { return Ok(std::ptr::null_mut()) };
+        let text = json!({ "id": found.id, "port": found.port, "name": found.name }).to_string();
+        Ok(env.new_string(text).map_err(|error| error.to_string())?.into_raw())
+    })
 }
