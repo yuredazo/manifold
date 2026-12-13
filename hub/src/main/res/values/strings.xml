@@ -157,8 +157,8 @@
     <string name="preview_waiting">Waiting for the feed</string>
     <string name="preview_close">Close the preview</string>
     <string name="preview_mute">Mute</string>
-    <string name="preview_live">LIVE</string>
-    <string name="preview_offline">OFFLINE</string>
+    <string name="preview_live">Live</string>
+    <string name="preview_offline">Offline</string>
     <string name="preview_pip">Picture in picture</string>
     <string name="preview_rotate">Rotate</string>
     <string name="preview_fill">Fill the screen</string>

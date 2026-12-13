@@ -19,6 +19,8 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -32,35 +34,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DashboardCustomize
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Mouse
-import androidx.compose.material.icons.outlined.PictureInPictureAlt
-import androidx.compose.material.icons.outlined.ScreenRotation
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -74,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -81,10 +72,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.toComposeRect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -93,7 +82,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -104,6 +98,21 @@ import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.Gamepad2
+import com.composables.icons.lucide.Keyboard
+import com.composables.icons.lucide.LayoutDashboard
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Maximize
+import com.composables.icons.lucide.Minimize
+import com.composables.icons.lucide.MousePointer2
+import com.composables.icons.lucide.PictureInPicture2
+import com.composables.icons.lucide.Pointer
+import com.composables.icons.lucide.RotateCwSquare
+import com.composables.icons.lucide.Volume2
+import com.composables.icons.lucide.VolumeX
+import com.composables.icons.lucide.X
+import com.composables.icons.lucide.ZoomIn
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.broker.Owner
 import dev.mkzk.manifold.hub.broker.Registry
@@ -122,26 +131,29 @@ import dev.mkzk.manifold.hub.live.control.remoteMouse
 import dev.mkzk.manifold.hub.network.CopiedText
 import dev.mkzk.manifold.hub.network.PadRumble
 import dev.mkzk.manifold.hub.network.RemoteAction
+import dev.mkzk.manifold.hub.ui.DangerInk
+import dev.mkzk.manifold.hub.ui.TextSecondary
+import dev.mkzk.manifold.hub.ui.Zinc200
+import dev.mkzk.manifold.hub.ui.Zinc50
+import dev.mkzk.manifold.hub.ui.Zinc800
+import dev.mkzk.manifold.hub.ui.Zinc900
+import dev.mkzk.manifold.hub.ui.Zinc950
+import dev.mkzk.manifold.hub.ui.outfit
+import dev.mkzk.manifold.hub.ui.pillSpring
+import dev.mkzk.manifold.hub.ui.preferFastestMode
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
 private const val CONTROLS_SHOWN_MS = 3_000L
-private val RailWidth = 56.dp
-
-private val PointerArrow = ImageVector.Builder("PointerArrow", 24.dp, 24.dp, 24f, 24f)
-    .addPath(
-        pathData = PathParser().parsePathString("M6 3.5v15.2l4.1-3.9 2.7 6.1 2.6-1.1-2.7-6h5.6z").toNodes(),
-        stroke = SolidColor(Color.White),
-        strokeLineWidth = 1.8f,
-        strokeLineJoin = StrokeJoin.Round,
-    )
-    .build()
 private const val CONTROL_PREFS = "remote_control"
 private const val MAGNIFY_KEY = "magnify"
 
 // A swipe across the picture turns as far as the mouse crossing the shared window twice; once felt slow in a game.
 private const val LOOK_SPEED = 2f
-private val LiveRed = Color(0xFFFF4D4D)
+private val RailCell = 48.dp
+private val RailGap = 4.dp
+private val RailPad = 6.dp
 
 internal class PreviewStats(val fps: Float, val pingMs: Int?)
 
@@ -226,7 +238,7 @@ internal fun FeedPreview(
 
             if (feed.soundOnly) {
                 LaunchedEffect(session) { refused = !session.start(null, 1, 1) }
-                Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null, modifier = Modifier.size(72.dp), tint = Color.White.copy(alpha = 0.6f))
+                Icon(Lucide.Volume2, contentDescription = null, modifier = Modifier.size(72.dp), tint = Color.White.copy(alpha = 0.6f))
             } else {
                 Box(modifier = Modifier.requiredSize(pictureWidth, pictureWidth / ratio)) {
                     if (feed.hasAlpha) Checkerboard()
@@ -307,7 +319,7 @@ internal fun FeedPreview(
                         .focusable(),
                 )
                 if (typing) {
-                    RemoteKeyboard(steer, Modifier.align(Alignment.BottomCenter).padding(horizontal = if (beside >= RailWidth) beside else 0.dp))
+                    RemoteKeyboard(steer, Modifier.align(Alignment.BottomCenter).padding(horizontal = if (beside >= RailCell) beside else 0.dp))
                 } else if (game && !editingButtons) {
                     if (buttonLayouts.current.buttons.none { it.stick == Stick.LEFT }) {
                         DirectionPad(steer, Modifier.align(Alignment.BottomStart).fillMaxWidth(0.5f).fillMaxHeight(0.5f))
@@ -317,44 +329,43 @@ internal fun FeedPreview(
                 if (editingButtons) ButtonEditor(buttonLayouts, onDone = { editingButtons = false })
             }
             if (steering && !inPictureInPicture && !editingButtons) {
-                val density = LocalDensity.current
-                val below = with(density) { (maxHeight.toPx() - picture.bottom).coerceAtLeast(0f).toDp() }
-                val above = with(density) { picture.top.coerceAtLeast(0f).toDp() }
-                val (vertical, roomy, place) = when {
-                    beside >= RailWidth -> Triple(
-                        true,
-                        true,
-                        Modifier.align(if (typing) Alignment.TopEnd else Alignment.CenterEnd).safeDrawingPadding().width(beside).padding(vertical = 12.dp),
-                    )
-                    !typing && !game && below >= RailWidth -> Triple(false, true, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().height(below))
-                    above >= RailWidth -> Triple(false, true, Modifier.align(Alignment.TopCenter).safeDrawingPadding().height(above))
-                    else -> Triple(true, false, Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end = 6.dp))
+                val tools = buildList {
+                    if (game) {
+                        add(
+                            RailItem(Lucide.LayoutDashboard, stringResource(R.string.buttons_edit), active = false) {
+                                typing = false
+                                editingButtons = true
+                            },
+                        )
+                    } else {
+                        add(
+                            RailItem(
+                                if (magnify) Lucide.ZoomIn else Lucide.Pointer,
+                                stringResource(if (magnify) R.string.preview_touch_magnifier else R.string.preview_touch_direct),
+                                active = false,
+                            ) {
+                                magnify = !magnify
+                                controlPrefs.edit().putBoolean(MAGNIFY_KEY, magnify).apply()
+                            },
+                        )
+                    }
+                    add(RailItem(Lucide.Keyboard, stringResource(if (typing) R.string.preview_keyboard_close else R.string.preview_keyboard), active = typing) { typing = !typing })
+                    add(RailItem(Lucide.X, stringResource(R.string.preview_control_stop), active = false) { steering = false })
                 }
-                ControlRail(
-                    game = game,
-                    typing = typing,
-                    roomy = roomy,
-                    vertical = vertical,
-                    onMode = { forced = !game },
-                    magnify = magnify,
-                    onMagnify = {
-                        magnify = !magnify
-                        controlPrefs.edit().putBoolean(MAGNIFY_KEY, magnify).apply()
-                    },
-                    onKeyboard = { typing = !typing },
-                    onButtons = {
-                        typing = false
-                        editingButtons = true
-                    },
-                    onStop = { steering = false },
-                    modifier = place,
-                )
+                val onGame = { pick: Boolean -> forced = pick }
+                if (maxWidth > maxHeight) {
+                    SideRails(tools, game, onGame, picture, cameraHole())
+                } else {
+                    val top = typing || game
+                    val edge = Modifier.safeDrawingPadding().padding(16.dp)
+                    ToolsPill(tools, vertical = false, modifier = Modifier.align(if (top) Alignment.TopStart else Alignment.BottomStart).then(edge))
+                    ModePill(game, vertical = false, onGame = onGame, modifier = Modifier.align(if (top) Alignment.TopEnd else Alignment.BottomEnd).then(edge))
+                }
             }
             if (refused || !live) {
                 Text(
                     stringResource(if (refused) R.string.preview_refused else R.string.preview_waiting),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (refused) MaterialTheme.colorScheme.error else Color.White.copy(alpha = 0.8f),
+                    style = outfit(14, color = if (refused) DangerInk else TextSecondary),
                     modifier = Modifier.padding(32.dp),
                 )
             }
@@ -388,71 +399,108 @@ internal fun FeedPreview(
 }
 
 @Composable
-private fun ControlRail(
-    game: Boolean,
-    typing: Boolean,
-    roomy: Boolean,
-    vertical: Boolean,
-    onMode: () -> Unit,
-    magnify: Boolean,
-    onMagnify: () -> Unit,
-    onKeyboard: () -> Unit,
-    onButtons: () -> Unit,
-    onStop: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val buttons = @Composable {
-        RailButton(
-            if (game) Icons.Outlined.SportsEsports else Icons.Outlined.Mouse,
-            stringResource(if (game) R.string.preview_mode_game else R.string.preview_mode_pointer),
-            active = game,
-            roomy = roomy,
-            onClick = onMode,
-        )
-        if (game) {
-            RailButton(Icons.Outlined.DashboardCustomize, stringResource(R.string.buttons_edit), active = false, roomy = roomy, onClick = onButtons)
-        } else {
-            RailButton(
-                if (magnify) PointerArrow else Icons.Outlined.TouchApp,
-                stringResource(if (magnify) R.string.preview_touch_magnifier else R.string.preview_touch_direct),
-                active = false,
-                roomy = roomy,
-                onClick = onMagnify,
-            )
-        }
-        RailButton(
-            Icons.Outlined.Keyboard,
-            stringResource(if (typing) R.string.preview_keyboard_close else R.string.preview_keyboard),
-            active = typing,
-            roomy = roomy,
-            onClick = onKeyboard,
-        )
-        RailButton(Icons.Outlined.Close, stringResource(R.string.preview_control_stop), active = false, roomy = roomy, onClick = onStop)
-    }
+private fun RailPill(vertical: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val pill = modifier.railShell().padding(RailPad)
     if (vertical) {
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) { buttons() }
+        Column(pill, verticalArrangement = Arrangement.spacedBy(RailGap)) { content() }
     } else {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { buttons() }
+        Row(pill, horizontalArrangement = Arrangement.spacedBy(RailGap)) { content() }
+    }
+}
+
+private class RailItem(val icon: ImageVector, val description: String, val active: Boolean, val onClick: () -> Unit)
+
+private fun pillLength(count: Int) = RailPad * 2 + RailCell * count + RailGap * (count - 1)
+
+@Composable
+private fun cameraHole(): Rect? {
+    // Read only so this runs again when the cutout moves to another edge as the phone turns.
+    WindowInsets.displayCutout.getLeft(LocalDensity.current, LayoutDirection.Ltr)
+    return LocalView.current.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull { !it.isEmpty }?.toComposeRect()
+}
+
+@Composable
+private fun SideRails(tools: List<RailItem>, game: Boolean, onGame: (Boolean) -> Unit, picture: Rect, hole: Rect?) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        with(density) {
+            val pillWidth = pillLength(1).toPx()
+            val inset = { band: Float -> ((band - pillWidth) / 2).coerceAtLeast(RailPad.toPx()) }
+            val leftX = inset(picture.left)
+            val rightX = width - inset(width - picture.right) - pillWidth
+            val holeOnLeft = hole != null && hole.center.x < width / 2
+            val modeX = if (holeOnLeft) leftX else rightX
+            val toolsX = if (holeOnLeft) rightX else leftX
+            val plainMode = pillLength(2).toPx()
+            val around = hole != null && hole.right > modeX && hole.left < modeX + pillWidth &&
+                hole.bottom > (height - plainMode) / 2 && hole.top < (height + plainMode) / 2
+            val split = if (around) hole.height.coerceAtLeast(RailGap.toPx()) else RailGap.toPx()
+            val modeTop = if (around) hole.center.y - (RailPad + RailCell).toPx() - split / 2 else (height - plainMode) / 2
+            val toolsTop = (height - pillLength(tools.size).toPx()) / 2
+            ToolsPill(tools, vertical = true, modifier = Modifier.offset { IntOffset(toolsX.roundToInt(), toolsTop.roundToInt()) })
+            ModePill(game, vertical = true, onGame = onGame, split = split.toDp(), modifier = Modifier.offset { IntOffset(modeX.roundToInt(), modeTop.roundToInt()) })
+        }
     }
 }
 
 @Composable
-private fun RailButton(icon: ImageVector, description: String, active: Boolean, roomy: Boolean, onClick: () -> Unit) {
+private fun ToolsPill(items: List<RailItem>, vertical: Boolean, modifier: Modifier) {
+    RailPill(vertical, modifier) {
+        items.forEach { RailButton(it.icon, it.description, it.active, it.onClick) }
+    }
+}
+
+@Composable
+private fun RailButton(icon: ImageVector, description: String, active: Boolean, onClick: () -> Unit) {
     Box(
-        modifier = Modifier
-            .size(if (roomy) 44.dp else 36.dp)
-            .clip(CircleShape)
-            .background(if (active) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = if (roomy) 0.5f else 0.35f))
-            .border(1.dp, if (active) Color.Transparent else Color.White.copy(alpha = 0.25f), CircleShape)
-            .clickable(onClick = onClick),
+        Modifier.size(RailCell).clip(CircleShape).background(if (active) Zinc200 else Color.Transparent).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = if (active) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = if (roomy) 1f else 0.8f),
-            modifier = Modifier.size(if (roomy) 22.dp else 18.dp),
-        )
+        Icon(icon, contentDescription = description, tint = if (active) Zinc950 else Zinc50, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun ModePill(game: Boolean, vertical: Boolean, onGame: (Boolean) -> Unit, modifier: Modifier, split: Dp = RailGap) {
+    val shift by animateDpAsState(if (game) RailCell + split else 0.dp, pillSpring(), label = "mode")
+    val cells = @Composable {
+        Box {
+            Box(Modifier.offset(x = if (vertical) 0.dp else shift, y = if (vertical) shift else 0.dp).size(RailCell).background(Zinc200, CircleShape))
+            val both = @Composable {
+                ModeCell(Lucide.MousePointer2, stringResource(R.string.preview_mode_pointer), selected = !game) { onGame(false) }
+                ModeCell(Lucide.Gamepad2, stringResource(R.string.preview_mode_game), selected = game) { onGame(true) }
+            }
+            if (vertical) {
+                Column(verticalArrangement = Arrangement.spacedBy(split)) { both() }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(split)) { both() }
+            }
+        }
+    }
+    if (split <= RailGap) {
+        RailPill(vertical, modifier) { cells() }
+        return
+    }
+    Box(modifier) {
+        listOf(0.dp, RailCell + split).forEach { at ->
+            Box(Modifier.offset(x = if (vertical) 0.dp else at, y = if (vertical) at else 0.dp).size(pillLength(1)).railShell())
+        }
+        Box(Modifier.padding(RailPad)) { cells() }
+    }
+}
+
+private fun Modifier.railShell() = shadow(6.dp, CircleShape).clip(CircleShape).background(Zinc900).border(1.dp, Zinc800, CircleShape)
+
+@Composable
+private fun ModeCell(icon: ImageVector, description: String, selected: Boolean, onClick: () -> Unit) {
+    val tint by animateColorAsState(if (selected) Zinc950 else Zinc50, label = "mode tint")
+    Box(
+        Modifier.size(RailCell).clip(CircleShape).selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -467,22 +515,17 @@ private fun TopBar(feed: SenderRow, title: String, onClose: () -> Unit, enterPic
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClose) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.preview_close), tint = Color.White)
+            Icon(Lucide.ArrowLeft, contentDescription = stringResource(R.string.preview_close), tint = Zinc50)
         }
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // A feed from another device is named "window (device)", and the device is already on the line below.
+            Text(title.removeSuffix(" (${feed.app})"), style = outfit(16, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val shape = if (feed.width > 0 && feed.height > 0) "${feed.width}x${feed.height}" else null
-            Text(
-                listOfNotNull(feed.app, shape).joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.75f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(listOfNotNull(feed.app, shape).joinToString(" · "), style = outfit(13, color = TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (enterPictureInPicture != null) {
             IconButton(onClick = enterPictureInPicture) {
-                Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = stringResource(R.string.preview_pip), tint = Color.White)
+                Icon(Lucide.PictureInPicture2, contentDescription = stringResource(R.string.preview_pip), tint = Zinc50)
             }
         }
     }
@@ -509,42 +552,39 @@ private fun BottomBar(
             .padding(start = 16.dp, end = 4.dp, top = 28.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.size(8.dp).background(if (live) LiveRed else Color.White.copy(alpha = 0.5f), CircleShape))
-        Spacer(Modifier.width(8.dp))
+        Text(stringResource(if (live) R.string.preview_live else R.string.preview_offline), style = outfit(14, FontWeight.Medium))
+        val readout = listOfNotNull(stats?.pingMs?.let { "$it ms" }, stats?.fps?.takeIf { it > 0f }?.let { "${it.toInt()} fps" })
         Text(
-            stringResource(if (live) R.string.preview_live else R.string.preview_offline),
-            style = MaterialTheme.typography.labelLarge,
-            color = Color.White,
+            readout.joinToString("") { " · $it" },
+            style = outfit(14, color = TextSecondary),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
-        val readout = listOfNotNull(stats?.pingMs?.let { "$it ms" }, stats?.fps?.takeIf { it > 0f }?.let { "${it.toInt()} fps" }).joinToString(" · ")
-        if (readout.isNotEmpty()) {
-            Text(readout, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(start = 12.dp))
-        }
-        Spacer(Modifier.weight(1f))
         if (feed.hasAudio) {
             IconButton(onClick = onToggleSound) {
                 Icon(
-                    if (muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+                    if (muted) Lucide.VolumeX else Lucide.Volume2,
                     contentDescription = stringResource(if (muted) R.string.preview_unmute else R.string.preview_mute),
-                    tint = Color.White,
+                    tint = Zinc50,
                 )
             }
         }
         if (onControl != null) {
             IconButton(onClick = onControl) {
-                Icon(Icons.Outlined.Mouse, contentDescription = stringResource(R.string.preview_control), tint = Color.White)
+                Icon(Lucide.MousePointer2, contentDescription = stringResource(R.string.preview_control), tint = Zinc50)
             }
         }
         if (!feed.soundOnly) {
             IconButton(onClick = onToggleFill) {
                 Icon(
-                    if (fill) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                    if (fill) Lucide.Minimize else Lucide.Maximize,
                     contentDescription = stringResource(if (fill) R.string.preview_fit else R.string.preview_fill),
-                    tint = Color.White,
+                    tint = Zinc50,
                 )
             }
             IconButton(onClick = onRotate) {
-                Icon(Icons.Outlined.ScreenRotation, contentDescription = stringResource(R.string.preview_rotate), tint = Color.White)
+                Icon(Lucide.RotateCwSquare, contentDescription = stringResource(R.string.preview_rotate), tint = Zinc50)
             }
         }
     }
@@ -661,6 +701,7 @@ private fun FullScreenWindow() {
     DisposableEffect(view) {
         val window = ((view.parent as? DialogWindowProvider) ?: (view as? DialogWindowProvider))?.window
         if (window != null) {
+            window.preferFastestMode()
             window.setDimAmount(0f)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             window.attributes = window.attributes.also {
