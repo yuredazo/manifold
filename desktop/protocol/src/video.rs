@@ -201,10 +201,6 @@ impl FrameBuffer {
         self.pending.values().any(|partial| partial.keyframe && !partial.complete())
     }
 
-    pub fn need_keyframe(&mut self) {
-        self.needs_keyframe = true;
-    }
-
     pub fn poll(&mut self, now: i64) -> Poll {
         let mut frames = Vec::new();
         if self.needs_keyframe {

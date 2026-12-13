@@ -27,11 +27,3 @@ pub fn decode(payload: &[u8]) -> Option<AudioPacket> {
         frame: payload[HEADER_LENGTH..].to_vec(),
     })
 }
-
-// MPEG-4 AAC-LC, 48 kHz, two channels, no CRC, one frame per header.
-pub fn adts_wrap(frame: &[u8]) -> Vec<u8> {
-    let length = ADTS_HEADER + frame.len();
-    let mut out = vec![0xFF, 0xF1, (1 << 6) | (3 << 2), (2 << 6) | (length >> 11) as u8, ((length >> 3) & 0xFF) as u8, (((length & 7) << 5) | 0x1F) as u8, 0xFC];
-    out.extend_from_slice(frame);
-    out
-}

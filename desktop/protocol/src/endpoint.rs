@@ -162,10 +162,6 @@ impl Endpoint {
         self.pairing_open_until = 0;
     }
 
-    pub fn pairing_open(&self) -> bool {
-        (self.clock)() <= self.pairing_open_until
-    }
-
     pub fn is_pairing(&self) -> bool {
         self.pairing.is_some()
     }
