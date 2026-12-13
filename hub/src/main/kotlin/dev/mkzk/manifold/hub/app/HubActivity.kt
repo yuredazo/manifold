@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import dev.mkzk.manifold.hub.camera.CameraShareRequest
 import dev.mkzk.manifold.hub.network.NetworkService
 import dev.mkzk.manifold.hub.screen.ScreenShareRequest
+import dev.mkzk.manifold.hub.ui.preferFastestMode
 
 class HubActivity : ComponentActivity() {
     private var notificationsOn by mutableStateOf(true)
@@ -33,7 +34,7 @@ class HubActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
-        useFastestRefreshRate()
+        window.preferFastestMode()
         val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         if (needsPermission && savedInstanceState == null) askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -44,15 +45,6 @@ class HubActivity : ComponentActivity() {
         setContent {
             HubTheme { HubShell(graph, notificationsOn, ::openNotificationSettings, screenShareRequest::begin, cameraShareRequest::begin) }
         }
-    }
-
-    private fun useFastestRefreshRate() {
-        val display = windowManager.defaultDisplay
-        val current = display.mode
-        val fastest = display.supportedModes
-            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-            .maxByOrNull { it.refreshRate } ?: return
-        window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
     }
 
     override fun onResume() {

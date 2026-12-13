@@ -1,5 +1,6 @@
 package dev.mkzk.manifold.hub.ui
 
+import android.view.Window
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
@@ -44,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 
 private val ModalControlHeight = 48.dp
 private val ModalPadding = 12.dp
@@ -118,6 +122,7 @@ internal fun BottomModal(
         dismiss,
         DialogProperties(dismissOnBackPress = dismissible, dismissOnClickOutside = dismissible, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        DialogPrefersFastestMode()
         Box(
             Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = dismiss)
                 .statusBarsPadding().imePadding().navigationBarsPadding(),
@@ -385,4 +390,23 @@ internal fun SheetListRow(
 @Composable
 internal fun SquareIcon(icon: ImageVector, active: Boolean = false, tint: Color? = null) {
     Icon(icon, contentDescription = null, tint = tint ?: if (active) LocalContentColor.current else LocalContentColor.current.copy(alpha = 0.72f), modifier = Modifier.size(20.dp))
+}
+
+// Each dialog is a window of its own, and the display runs at the rate the window in front asks for.
+internal fun Window.preferFastestMode() {
+    val display = windowManager.defaultDisplay
+    val current = display.mode
+    val fastest = display.supportedModes
+        .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+        .maxByOrNull { it.refreshRate } ?: return
+    attributes = attributes.apply { preferredDisplayModeId = fastest.modeId }
+}
+
+@Composable
+internal fun DialogPrefersFastestMode() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        (view.parent as? DialogWindowProvider)?.window?.preferFastestMode()
+        onDispose {}
+    }
 }
