@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,13 +23,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.ArrowDown
+import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.ArrowRight
+import com.composables.icons.lucide.ArrowUp
+import com.composables.icons.lucide.Delete
+import com.composables.icons.lucide.Lucide
 import dev.mkzk.manifold.hub.network.RemoteAction
+import dev.mkzk.manifold.hub.ui.Zinc200
+import dev.mkzk.manifold.hub.ui.Zinc50
+import dev.mkzk.manifold.hub.ui.Zinc800
+import dev.mkzk.manifold.hub.ui.Zinc900
+import dev.mkzk.manifold.hub.ui.Zinc950
+import dev.mkzk.manifold.hub.ui.outfit
+
+private val KeyShape = RoundedCornerShape(9.dp)
+private val CardShape = RoundedCornerShape(22.dp)
 
 private const val CTRL = 0xE0
 private const val SHIFT = 0xE1
@@ -40,7 +57,7 @@ private const val RIGHT_SHIFT = 0xE5
 private const val RIGHT_ALT = 0xE6
 
 // width is in key units, as keyboards are drawn: a letter is 1, Backspace 2.
-private class KeyCap(val label: String, val usage: Int, val width: Float = 1f)
+private class KeyCap(val label: String, val usage: Int, val width: Float = 1f, val icon: ImageVector? = null)
 
 private fun letters(text: String) = text.map { KeyCap(it.toString(), 0x04 + (it - 'A')) }
 
@@ -50,18 +67,19 @@ private val TopRow = listOf(KeyCap("Esc", 0x29)) +
 
 private val MainRows = listOf(
     listOf(KeyCap("`", 0x35)) + (1..9).map { KeyCap("$it", 0x1E + it - 1) } +
-        listOf(KeyCap("0", 0x27), KeyCap("-", 0x2D), KeyCap("=", 0x2E), KeyCap("⌫", 0x2A, 2f)),
+        listOf(KeyCap("0", 0x27), KeyCap("-", 0x2D), KeyCap("=", 0x2E), KeyCap("Backspace", 0x2A, 2f, Lucide.Delete)),
     listOf(KeyCap("Tab", 0x2B, 1.5f)) + letters("QWERTYUIOP") + listOf(KeyCap("[", 0x2F), KeyCap("]", 0x30), KeyCap("\\", 0x31, 1.5f)),
     listOf(KeyCap("Caps", 0x39, 1.75f)) + letters("ASDFGHJKL") + listOf(KeyCap(";", 0x33), KeyCap("'", 0x34), KeyCap("Enter", 0x28, 2.25f)),
     listOf(KeyCap("Shift", SHIFT, 2.25f)) + letters("ZXCVBNM") + listOf(KeyCap(",", 0x36), KeyCap(".", 0x37), KeyCap("/", 0x38), KeyCap("Shift", RIGHT_SHIFT, 2.75f)),
     listOf(
         KeyCap("Ctrl", CTRL, 1.25f), KeyCap("Win", WIN, 1.25f), KeyCap("Alt", ALT, 1.25f), KeyCap("", 0x2C, 4.5f), KeyCap("Alt", RIGHT_ALT, 1.25f),
-        KeyCap("Ctrl", RIGHT_CTRL, 1.25f), KeyCap("←", 0x50), KeyCap("↑", 0x52), KeyCap("↓", 0x51), KeyCap("→", 0x4F),
+        KeyCap("Ctrl", RIGHT_CTRL, 1.25f), KeyCap("Left", 0x50, icon = Lucide.ArrowLeft), KeyCap("Up", 0x52, icon = Lucide.ArrowUp),
+        KeyCap("Down", 0x51, icon = Lucide.ArrowDown), KeyCap("Right", 0x4F, icon = Lucide.ArrowRight),
     ),
 )
 
 private val KeyNames: Map<Int, String> = (TopRow + MainRows.flatten()).associate { it.usage to it.label } +
-    mapOf(0x2C to "Space", 0x2A to "Backspace")
+    mapOf(0x2C to "Space")
 
 internal fun keyName(usage: Int): String = KeyNames[usage] ?: "Key $usage"
 
@@ -138,14 +156,14 @@ internal fun RemoteKeyboard(send: (RemoteAction) -> Unit, modifier: Modifier = M
     DisposableEffect(Unit) { onDispose { pressed.toList().forEach { send(RemoteAction.Key(it, false)) } } }
 
     @Composable
-    fun Key(cap: KeyCap, modifier: Modifier, small: Boolean = false) {
+    fun Key(cap: KeyCap, modifier: Modifier) {
         val on = cap.usage in pressed
+        val ink = if (on) Zinc950 else Zinc50
         Box(
             modifier = modifier
-                .height(34.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (on) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f))
-                .border(1.dp, Color.White.copy(alpha = if (on) 0f else 0.22f), RoundedCornerShape(8.dp))
+                .height(30.dp)
+                .clip(KeyShape)
+                .background(if (on) Zinc200 else Zinc800)
                 .pointerInput(cap.usage) {
                     detectTapGestures(onPress = {
                         pressed.add(cap.usage)
@@ -158,30 +176,30 @@ internal fun RemoteKeyboard(send: (RemoteAction) -> Unit, modifier: Modifier = M
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                cap.label,
-                style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                color = if (on) MaterialTheme.colorScheme.onPrimary else Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
+            if (cap.icon != null) {
+                Icon(cap.icon, contentDescription = cap.label, tint = ink, modifier = Modifier.size(16.dp))
+            } else {
+                Text(cap.label, style = outfit(13, FontWeight.Medium, ink), maxLines = 1, overflow = TextOverflow.Clip)
+            }
         }
     }
 
     @Composable
-    fun RowScope.Keys(row: List<KeyCap>, small: Boolean = false) {
-        row.forEach { cap -> Key(cap, Modifier.weight(cap.width), small) }
+    fun RowScope.Keys(row: List<KeyCap>) {
+        row.forEach { cap -> Key(cap, Modifier.weight(cap.width)) }
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+            .shadow(6.dp, CardShape)
+            .clip(CardShape)
+            .background(Zinc900)
+            .border(1.dp, Zinc800, CardShape)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) { Keys(TopRow, small = true) }
-        MainRows.forEach { row ->
+        (listOf(TopRow) + MainRows).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) { Keys(row) }
         }
     }

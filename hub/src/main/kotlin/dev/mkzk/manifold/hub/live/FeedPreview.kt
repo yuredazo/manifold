@@ -125,6 +125,7 @@ import dev.mkzk.manifold.hub.live.control.PAD_REPEAT_MS
 import dev.mkzk.manifold.hub.live.control.PadReader
 import dev.mkzk.manifold.hub.live.control.RemoteKeyboard
 import dev.mkzk.manifold.hub.live.control.Stick
+import dev.mkzk.manifold.hub.live.control.ZoomStrip
 import dev.mkzk.manifold.hub.live.control.forwardKey
 import dev.mkzk.manifold.hub.live.control.rememberLoupe
 import dev.mkzk.manifold.hub.live.control.remoteMouse
@@ -187,10 +188,12 @@ internal fun FeedPreview(
     val steer: (RemoteAction) -> Unit = { action -> session.subscription?.let { sendInput(it, action) } }
     if (!canControl) steering = false
     var typing by remember(feed.name) { mutableStateOf(false) }
+    var pointer by remember(feed.name) { mutableStateOf(Offset(0.5f, 0.5f)) }
     if (!steering) typing = false
     val keys = remember { FocusRequester() }
     LaunchedEffect(steering) { if (steering) runCatching { keys.requestFocus() } }
     var shownView by remember(feed.name) { mutableStateOf<View?>(null) }
+    var pictureSurface by remember(feed.name) { mutableStateOf<Surface?>(null) }
     val loupe = rememberLoupe(shownView)
     val controlPrefs = remember { context.getSharedPreferences(CONTROL_PREFS, Context.MODE_PRIVATE) }
     var magnify by remember { mutableStateOf(controlPrefs.getBoolean(MAGNIFY_KEY, true)) }
@@ -249,8 +252,14 @@ internal fun FeedPreview(
                                 viewContext,
                                 texture = feed.hasAlpha || canControl,
                                 transparent = feed.hasAlpha,
-                                onReady = { surface, width, height -> refused = !session.start(surface, width, height) },
-                                onGone = session::stop,
+                                onReady = { surface, width, height ->
+                                    pictureSurface = surface
+                                    refused = !session.start(surface, width, height)
+                                },
+                                onGone = {
+                                    pictureSurface = null
+                                    session.stop()
+                                },
                             )
                                 .also { shownView = it }
                         },
@@ -313,13 +322,26 @@ internal fun FeedPreview(
                     Modifier
                         .fillMaxSize()
                         .systemGestureExclusion()
-                        .remoteMouse(picture, game, magnify, speed, haptics, loupe, steer)
+                        .remoteMouse(picture, game, magnify, speed, haptics, loupe) { action ->
+                            when (action) {
+                                is RemoteAction.Move -> pointer = Offset(action.x, action.y)
+                                is RemoteAction.Press -> if (action.x != null && action.y != null) pointer = Offset(action.x, action.y)
+                                else -> Unit
+                            }
+                            steer(action)
+                        }
                         .focusRequester(keys)
                         .onKeyEvent { pads.onKey(it.nativeKeyEvent) || forwardKey(it.nativeKeyEvent, steer) }
                         .focusable(),
                 )
                 if (typing) {
-                    RemoteKeyboard(steer, Modifier.align(Alignment.BottomCenter).padding(horizontal = if (beside >= RailCell) beside else 0.dp))
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = if (beside >= RailCell) beside else 0.dp).safeDrawingPadding().padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ZoomStrip(pictureSurface, feed.width, feed.height, picture, pointer, Modifier.fillMaxWidth())
+                        RemoteKeyboard(steer)
+                    }
                 } else if (game && !editingButtons) {
                     if (buttonLayouts.current.buttons.none { it.stick == Stick.LEFT }) {
                         DirectionPad(steer, Modifier.align(Alignment.BottomStart).fillMaxWidth(0.5f).fillMaxHeight(0.5f))

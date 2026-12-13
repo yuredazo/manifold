@@ -352,7 +352,7 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
                 stringResource(R.string.buttons_hint),
                 style = outfit(13, color = TextSecondary, balanced = true),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.TopCenter).then(edge).widthIn(max = 420.dp),
+                modifier = Modifier.align(Alignment.Center).padding(32.dp).widthIn(max = 360.dp),
             )
         }
         if (!(chosen != null && allKeys)) {
@@ -428,9 +428,12 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                RemoteKeyboard(send = { action ->
-                    if (action is RemoteAction.Key && action.down) store.changeButton(chosen.id) { it.copy(keys = it.keys.toggled(action.usage)) }
-                })
+                RemoteKeyboard(
+                    send = { action ->
+                        if (action is RemoteAction.Key && action.down) store.changeButton(chosen.id) { it.copy(keys = it.keys.toggled(action.usage)) }
+                    },
+                    modifier = Modifier.safeDrawingPadding().padding(8.dp),
+                )
             }
         } else if (chosen != null) {
             ButtonStrip(

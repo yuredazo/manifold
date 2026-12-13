@@ -1,13 +1,35 @@
 package dev.mkzk.manifold.hub.live.control
 
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.Surface
 import android.view.View
 import android.widget.Magnifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -24,10 +46,17 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import dev.mkzk.manifold.hub.network.RemoteAction
 import dev.mkzk.manifold.hub.network.protocol.MouseButton
+import dev.mkzk.manifold.hub.ui.Zinc800
+import dev.mkzk.manifold.hub.ui.Zinc900
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 private const val WHEEL_NOTCH = 120
 private const val RIGHT_CLICK_HOLD_MS = 450L
@@ -37,6 +66,9 @@ private const val PINCH_TOGETHER_MS = 150L
 // A finger that slides this far, or a pinch that opens this far, turns the wheel by one notch.
 private val ScrollStep = 32.dp
 private val LoupeSize = 128.dp
+private const val STRIP_ZOOM = 2f
+private val StripHeight = 88.dp
+private val StripShape = RoundedCornerShape(16.dp)
 
 // Far enough above the touch that the fingertip does not cover the circle.
 private val LoupeLift = 110.dp
@@ -137,6 +169,63 @@ internal fun rememberLoupe(view: View?): (Offset?) -> Unit {
             }
         }
     }
+}
+
+// Copies whole frames from the feed's surface, so the keyboard over the picture never shows, and crops while drawing:
+// a source rect handed to PixelCopy came out squashed and off-centre on the TECNO.
+@Composable
+internal fun ZoomStrip(surface: Surface?, feedWidth: Int, feedHeight: Int, picture: Rect, aim: Offset, modifier: Modifier = Modifier) {
+    var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(aim) { pan = Offset.Zero }
+    val zoom = STRIP_ZOOM * picture.width / feedWidth.coerceAtLeast(1)
+    val latestZoom by rememberUpdatedState(zoom)
+    LaunchedEffect(surface, feedWidth, feedHeight) {
+        if (surface == null || feedWidth <= 0 || feedHeight <= 0) return@LaunchedEffect
+        val buffers = List(2) { createBitmap(feedWidth, feedHeight) }
+        val main = Handler(Looper.getMainLooper())
+        var back = 0
+        while (true) {
+            val target = buffers[back]
+            val copied = suspendCancellableCoroutine { done ->
+                runCatching {
+                    PixelCopy.request(surface, target, { result -> if (done.isActive) done.resume(result == PixelCopy.SUCCESS) }, main)
+                }.onFailure { if (done.isActive) done.resume(false) }
+            }
+            if (copied) {
+                frame = target.asImageBitmap()
+                back = 1 - back
+            }
+            withFrameNanos {}
+        }
+    }
+    Box(
+        modifier
+            .height(StripHeight)
+            .shadow(6.dp, StripShape)
+            .clip(StripShape)
+            .background(Zinc900)
+            .border(1.dp, Zinc800, StripShape)
+            .pointerInput(Unit) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    pan -= drag / latestZoom
+                }
+            }
+            .drawBehind {
+                val image = frame ?: return@drawBehind
+                val spanX = (size.width / zoom).coerceAtMost(image.width.toFloat())
+                val spanY = (size.height / zoom).coerceAtMost(image.height.toFloat())
+                val x = (aim.x * image.width + pan.x).coerceIn(spanX / 2, image.width - spanX / 2)
+                val y = (aim.y * image.height + pan.y).coerceIn(spanY / 2, image.height - spanY / 2)
+                drawImage(
+                    image,
+                    srcOffset = IntOffset((x - spanX / 2).roundToInt(), (y - spanY / 2).roundToInt()),
+                    srcSize = IntSize(spanX.roundToInt(), spanY.roundToInt()),
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                )
+            },
+    )
 }
 
 private fun mouse(event: PointerEvent, held: Set<MouseButton>, aim: Aim): Set<MouseButton> {
