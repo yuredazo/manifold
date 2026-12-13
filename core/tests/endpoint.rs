@@ -700,6 +700,34 @@ fn video_crosses_the_link_and_is_rebuilt_into_the_same_frame() {
 }
 
 #[test]
+fn a_lost_video_packet_leaves_a_gap_the_receiver_can_see() {
+    let mut world = paired_world();
+    let mut seen = 0;
+    world.drop_if = Box::new(move |_, bytes| {
+        let data = bytes[0] == TYPE_DATA;
+        if data {
+            seen += 1;
+        }
+        data && seen == 2
+    });
+    let frames = [
+        Frame { id: 1, timestamp: 0, keyframe: true, encoded: vec![0; 3_000] },
+        Frame { id: 2, timestamp: 3_000, keyframe: false, encoded: vec![0; 6_000] },
+        Frame { id: 3, timestamp: 6_000, keyframe: false, encoded: vec![0; 300] },
+    ];
+    let fragments: Vec<Vec<u8>> = frames.iter().flat_map(split).collect();
+    let alpha = world.pk(ALPHA);
+    world.with(BETA, |endpoint| endpoint.send_video(&alpha, 1, &fragments));
+    world.pump();
+
+    let mut buffer = FrameBuffer::default();
+    let mut rebuilt: Vec<_> = world.nodes[ALPHA].video().iter().flat_map(|(_, fragment)| buffer.add(fragment, 0)).collect();
+    rebuilt.extend(buffer.poll(buffer.max_wait + 1).frames);
+    assert!(rebuilt.len() < 3, "the keyframe or the frame after it was lost, and nothing broken came out");
+    assert!(buffer.needs_keyframe);
+}
+
+#[test]
 fn audio_crosses_the_link_with_its_stream_and_timestamp() {
     let mut world = paired_world();
     let frame: Vec<u8> = (0..340u32).map(|i| i as u8).collect();
