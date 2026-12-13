@@ -22,7 +22,7 @@ private const val TAG_BITS = 128
 internal interface Sealer {
     fun seal(plain: ByteArray): ByteArray
 
-    /** Null when the bytes were not sealed by this device's key, for instance after a restore onto another phone. */
+    // Null when the bytes were not sealed by this device's key, for instance after a restore onto another phone.
     fun open(sealed: ByteArray): ByteArray?
 }
 

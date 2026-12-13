@@ -9,7 +9,7 @@ import dev.mkzk.manifold.IManifoldSender
 import dev.mkzk.manifold.Manifold
 import dev.mkzk.manifold.SenderInfo
 
-/** A callback may find the other side already gone. That is no error: the death recipient in [HubService] removes the entry. */
+// A callback may find the other side already gone. That is no error: the death recipient in HubService removes the entry.
 internal class BinderSender(private val callback: IManifoldSender) : SenderLink {
     override val key: Any = callback.asBinder()
 

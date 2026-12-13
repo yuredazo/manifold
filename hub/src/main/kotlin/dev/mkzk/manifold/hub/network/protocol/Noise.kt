@@ -73,7 +73,7 @@ private class SymmetricState(protocolName: ByteArray) {
     fun split() = Crypto.hkdf(chainingKey, ByteArray(0))
 }
 
-/** Failures throw [GeneralSecurityException]. Trusting [remoteStaticKey] is the caller's job. */
+// Failures throw GeneralSecurityException. Trusting remoteStaticKey is the caller's job.
 internal class NoiseHandshake(
     private val pattern: Pattern,
     private val initiator: Boolean,

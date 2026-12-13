@@ -14,11 +14,11 @@ private const val TAG = "AacEncoder"
 private const val BITRATE = 128_000
 private const val BYTES_PER_SAMPLE = 2 * Manifold.AUDIO_CHANNELS
 
-/** One AAC frame covers 1024 samples, so reading that much at a time gives one frame per read. */
+// One AAC frame covers 1024 samples, so reading that much at a time gives one frame per read.
 private const val CHUNK_BYTES = 1024 * BYTES_PER_SAMPLE
 private const val POLL_US = 10_000L
 
-/** Timestamps follow the monotonic clock the picture is stamped with, so a receiver can keep sound and picture together. */
+// Timestamps follow the monotonic clock the picture is stamped with, so a receiver can keep sound and picture together.
 internal class AacEncoder(
     private val source: ParcelFileDescriptor,
     private val onFrame: (timestamp: Int, frame: ByteArray) -> Unit,

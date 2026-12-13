@@ -2,7 +2,7 @@ package dev.mkzk.manifold.hub.network.stream
 
 import dev.mkzk.manifold.hub.network.protocol.Control
 
-/** Recovered losses do not count: a radio loses packets at any bitrate. */
+// Recovered losses do not count: a radio loses packets at any bitrate.
 internal class RateControl(private val minKbps: Int, private val maxKbps: Int) {
     var kbps = maxKbps
         private set

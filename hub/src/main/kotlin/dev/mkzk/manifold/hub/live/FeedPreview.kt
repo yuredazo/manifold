@@ -618,7 +618,7 @@ private fun Checkerboard() {
     }
 }
 
-/** Null where the phone has no picture-in-picture or the feed has no picture. */
+// Null where the phone has no picture-in-picture or the feed has no picture.
 @Composable
 private fun rememberPictureInPicture(ratio: Float, enabled: Boolean, onModeChanged: (Boolean) -> Unit): (() -> Unit)? {
     val activity = LocalContext.current.componentActivity()

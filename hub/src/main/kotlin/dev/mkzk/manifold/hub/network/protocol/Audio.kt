@@ -7,7 +7,7 @@ internal class AudioPacket(val streamId: Int, val timestamp: Int, val frame: Byt
     companion object {
         const val HEADER_LENGTH = 6
 
-        /** AAC-LC at 48 kHz in two channels is the only format, so it is not sent along. */
+        // AAC-LC at 48 kHz in two channels is the only format, so it is not sent along.
         fun encode(streamId: Int, timestamp: Int, frame: ByteArray): ByteArray =
             ByteBuffer.allocate(HEADER_LENGTH + frame.size).putShort(streamId.toShort()).putInt(timestamp).put(frame).array()
 

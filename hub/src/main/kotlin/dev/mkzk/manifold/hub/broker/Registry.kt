@@ -31,7 +31,7 @@ internal data class Limits(
     val maxFps: Int = Manifold.MAX_FPS,
 )
 
-/** Frames never touch it. The hub's own code ([ownUid]) is not asked for permission, and a subscription outlives its sender. */
+// Frames never touch it. The hub's own code (ownUid) is not asked for permission, and a subscription outlives its sender.
 internal class Registry(
     private val limits: Limits = Limits(),
     private val book: AccessBook = AccessBook(null) {},
@@ -165,7 +165,7 @@ internal class Registry(
         }
     }
 
-    /** Applies at once: a blocked app loses what it had, an allowed app gets what was waiting. */
+    // Applies at once: a blocked app loses what it had, an allowed app gets what was waiting.
     fun setAccess(packageName: String, access: Access) {
         synchronized(lock) {
             book.set(packageName, access)
@@ -203,7 +203,7 @@ internal class Registry(
         subscription.delivered = true
     }
 
-    /** Not revoked, since the sender is gone: its subscriptions go back to waiting. */
+    // Not revoked, since the sender is gone: its subscriptions go back to waiting.
     private fun detach(sender: SenderEntry) {
         subscriptions.values
             .filter { it.senderName == sender.announced.name && it.delivered }
@@ -254,7 +254,7 @@ internal class Registry(
         it.hasAlpha = raw.hasAlpha && !it.soundOnly
     }
 
-    /** A blocked app is not told what is running either. */
+    // A blocked app is not told what is running either.
     private fun publishSenders() {
         val list = senders.values.map { describe(it.announced, it.announced.name, it.owner) }
         receivers.values.forEach {

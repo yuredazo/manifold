@@ -32,14 +32,14 @@ private const val LONG_EDGE_LIMIT = 1920
 
 internal class CaptureSize(val width: Int, val height: Int, val dpi: Int)
 
-/** Capped so a large screen does not become a 4K stream, and even because encoders require it. */
+// Capped so a large screen does not become a 4K stream, and even because encoders require it.
 internal fun scaledCapture(widthPixels: Int, heightPixels: Int, dpi: Int): CaptureSize {
     val scale = min(1f, LONG_EDGE_LIMIT.toFloat() / max(widthPixels, heightPixels))
     fun fit(pixels: Int) = max(2, (pixels * scale).toInt() and 1.inv())
     return CaptureSize(fit(widthPixels), fit(heightPixels), dpi)
 }
 
-/** The whole screen as a feed, drawn only while somebody watches. */
+// The whole screen as a feed, drawn only while somebody watches.
 internal class ScreenShare(private val registry: Registry, savedMuted: Set<String>, private val saveMuted: (Set<String>) -> Unit) {
     data class State(val sharing: Boolean = false, val sound: Boolean = false, val failed: Boolean = false, val feed: String? = null)
 
@@ -52,7 +52,7 @@ internal class ScreenShare(private val registry: Registry, savedMuted: Set<Strin
     private var session: Session? = null
     private var onStopped: () -> Unit = {}
 
-    /** [onStopped] runs when the share ends for any reason, including a failure to start. */
+    // onStopped runs when the share ends for any reason, including a failure to start.
     @Synchronized
     fun start(context: Context, projection: MediaProjection, sound: Boolean, onStopped: () -> Unit) {
         // A second start would stop the first, whose callback ends the very service that is starting.

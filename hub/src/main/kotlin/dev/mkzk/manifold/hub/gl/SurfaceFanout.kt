@@ -23,10 +23,8 @@ void main() {
 }
 """
 
-/**
- * Android 14 lets one screen capture drive a single virtual display, and a camera session feeds one stream, so every
- * watcher's encoder is fed by drawing that one picture once per frame into each of their surfaces.
- */
+// Android 14 lets one screen capture drive a single virtual display, and a camera session feeds one stream, so every
+// watcher's encoder is fed by drawing that one picture once per frame into each of their surfaces.
 internal class SurfaceFanout(private var width: Int, private var height: Int, maxFps: Int) {
     private class Output(val id: String, val target: EGLSurface, val width: Int, val height: Int)
 

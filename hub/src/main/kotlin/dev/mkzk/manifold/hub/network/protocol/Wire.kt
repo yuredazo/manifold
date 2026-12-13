@@ -19,7 +19,7 @@ internal data class Address(val host: String, val port: Int) {
     }
 }
 
-/** The receiver index is 0 in the first message, before the other side has picked one. */
+// The receiver index is 0 in the first message, before the other side has picked one.
 internal object Wire {
     const val TYPE_PAIR: Byte = 1
     const val TYPE_HELLO: Byte = 2

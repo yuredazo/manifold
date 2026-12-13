@@ -16,22 +16,20 @@ import java.util.concurrent.locks.LockSupport
 private const val TAG = "AacDecoder"
 private const val POLL_US = 10_000L
 
-/** Room for the longest playout delay and some more. */
+// Room for the longest playout delay and some more.
 private const val MAX_QUEUED_FRAMES = 64
 
-/** Decoding takes a few milliseconds, and a frame is handed to the decoder this long before it is due. */
+// Decoding takes a few milliseconds, and a frame is handed to the decoder this long before it is due.
 private const val DECODE_LEAD_NS = 30_000_000L
 
-/** Two chunks of sound. What the player has not played yet is what the sound lags the picture by, so the pipe is kept small. */
+// Two chunks of sound. What the player has not played yet is what the sound lags the picture by, so the pipe is kept small.
 private const val PIPE_BYTES = 8_192
 
-/**
- * AudioSpecificConfig of the only format that is sent: AAC-LC (object type 2),
- * 48 kHz (index 3), two channels. Fixed here and in the encoders, so it never travels.
- */
+// AudioSpecificConfig of the only format that is sent: AAC-LC (object type 2),
+// 48 kHz (index 3), two channels. Fixed here and in the encoders, so it never travels.
 private val CONFIG = byteArrayOf(0x11, 0x90.toByte())
 
-/** Writes without waiting: a full pipe takes nothing, which is how [AudioPacer] learns the player is behind. */
+// Writes without waiting: a full pipe takes nothing, which is how AudioPacer learns the player is behind.
 private class PipeSink(private val descriptor: FileDescriptor) : PcmSink {
     init {
         try {
@@ -49,7 +47,7 @@ private class PipeSink(private val descriptor: FileDescriptor) : PcmSink {
         }
 }
 
-/** Does not own [sink]: the registry closes it. */
+// Does not own sink: the registry closes it.
 internal class AacDecoder(private val sink: ParcelFileDescriptor) {
 
     private class Due(val frame: ByteArray, val dueAt: Long)
@@ -79,7 +77,7 @@ internal class AacDecoder(private val sink: ParcelFileDescriptor) {
         worker = Thread(::pump, "manifold-aacdec").apply { start() }
     }
 
-    /** [dueAt] is on the `System.nanoTime` clock. */
+    // dueAt is on the `System.nanoTime` clock.
     fun push(frame: ByteArray, dueAt: Long) {
         if (!running) return
         val due = Due(frame, dueAt)

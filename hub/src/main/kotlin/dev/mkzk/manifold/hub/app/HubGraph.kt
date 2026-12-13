@@ -40,7 +40,7 @@ private const val CAMERA_LOCKED_KEY = "camera_locked"
 private const val CAMERA_MIRRORED_KEY = "camera_mirrored"
 private const val WALLPAPER_KEY = "wallpaper_colors"
 
-/** The one place that knows how the features are connected. Services and receivers get theirs through [hubGraph]. */
+// The one place that knows how the features are connected. Services and receivers get theirs through hubGraph.
 internal class HubGraph(app: Application) {
     val registry: Registry
     val network: Network
@@ -94,7 +94,7 @@ internal class HubGraph(app: Application) {
         }
     }
 
-    /** Wi-Fi chips often drop broadcast packets to save power, which would hide devices that announce for pairing. */
+    // Wi-Fi chips often drop broadcast packets to save power, which would hide devices that announce for pairing.
     private fun holdMulticast(wifi: WifiManager): Closeable {
         val lock = wifi.createMulticastLock("manifold:discovery").apply { setReferenceCounted(false) }
         lock.acquire()
@@ -117,7 +117,7 @@ internal class HubGraph(app: Application) {
         return { interfaces.values.toSet() }
     }
 
-    /** The Keystore cannot hold X25519 keys before Android 13, so it seals the key instead of generating it. */
+    // The Keystore cannot hold X25519 keys before Android 13, so it seals the key instead of generating it.
     private fun identityKeys(prefs: SharedPreferences): KeyPair =
         loadIdentityKeys({ prefs.getString(PRIVATE_KEY, null) }, { prefs.edit().putString(PRIVATE_KEY, it).apply() }, KeystoreSealer())
 }

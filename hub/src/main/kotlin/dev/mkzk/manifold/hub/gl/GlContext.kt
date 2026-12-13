@@ -92,7 +92,7 @@ internal class GlContext(private val withAlpha: Boolean) {
         EGL14.eglQuerySurface(display, surface, EGL14.EGL_HEIGHT, into, 1)
     }
 
-    /** [timestampNs] is what an encoder stamps the frame with, on the monotonic clock. */
+    // timestampNs is what an encoder stamps the frame with, on the monotonic clock.
     fun swap(surface: EGLSurface, timestampNs: Long? = null): Boolean {
         if (timestampNs != null) EGLExt.eglPresentationTimeANDROID(display, surface, timestampNs)
         return EGL14.eglSwapBuffers(display, surface)

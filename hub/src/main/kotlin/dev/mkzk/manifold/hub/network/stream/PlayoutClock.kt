@@ -2,10 +2,8 @@ package dev.mkzk.manifold.hub.network.stream
 
 import kotlin.math.abs
 
-/**
- * The spike memory keeps a stall that just happened from freezing the picture again. Picture and sound share one clock so
- * they stay together, and the offset shrinks slowly because sound played faster than it was made changes pitch.
- */
+// The spike memory keeps a stall that just happened from freezing the picture again. Picture and sound share one clock so
+// they stay together, and the offset shrinks slowly because sound played faster than it was made changes pitch.
 internal class PlayoutClock(
     private val window: Long = 3_000_000_000L,
     private val maxDelay: Long = 60_000_000L,
@@ -28,7 +26,7 @@ internal class PlayoutClock(
     var delay = 0L
         private set
 
-    /** Moves smoothly, which is why sound is paced by it. */
+    // Moves smoothly, which is why sound is paced by it.
     var ideal = 0L
         private set
 

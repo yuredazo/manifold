@@ -45,7 +45,7 @@ internal class NearbyBook(private val ttlMs: Long = 4_000, private val limit: In
     }
 }
 
-/** Listens only while the pairing sheet is open and announces only while pairing is open, so an idle hub says nothing. */
+// Listens only while the pairing sheet is open and announces only while pairing is open, so an idle hub says nothing.
 internal class Discovery(private val identity: Identity, private val hold: () -> Closeable? = { null }) {
     private val ownId = identity.fingerprint.take(16)
     private val book = NearbyBook()
@@ -84,7 +84,7 @@ internal class Discovery(private val identity: Identity, private val hold: () ->
         flow.value = emptyList()
     }
 
-    /** One beacon out of each private network this device is on, so it leaves through the right interface. */
+    // One beacon out of each private network this device is on, so it leaves through the right interface.
     fun announce(listenPort: Int) {
         val packet = BeaconCodec.encode(Beacon(ownId, listenPort, identity.name))
         for (local in privateAddresses()) {
@@ -125,7 +125,7 @@ internal class Discovery(private val identity: Identity, private val hold: () ->
         flow.value = synchronized(book) { book.current(SystemClock.elapsedRealtime()) }
     }
 
-    /** Private ranges only: a mobile carrier or a tunnel cannot carry a broadcast, and nothing should be announced there. */
+    // Private ranges only: a mobile carrier or a tunnel cannot carry a broadcast, and nothing should be announced there.
     private fun privateAddresses(): List<Inet4Address> = try {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }

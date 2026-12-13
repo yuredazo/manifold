@@ -166,14 +166,14 @@ internal class FrameBuffer {
     }
 
     private companion object {
-        /** Far enough back that the time since it is large, yet far enough from the limit that subtracting cannot overflow. */
+        // Far enough back that the time since it is large, yet far enough from the limit that subtracting cannot overflow.
         const val LONG_AGO = Long.MIN_VALUE / 2
         const val MAX_AHEAD = 120
         const val MAX_REQUESTS = 6
         const val MAX_KEYFRAME_REQUESTS = 14
         const val KEYFRAME_MAX_WAIT = 1_500_000_000L
 
-        /** Frame ids wrap around, so they are compared by the difference. */
+        // Frame ids wrap around, so they are compared by the difference.
         fun compareIds(first: Int, second: Int): Int = (first - second).coerceIn(-1, 1)
     }
 }

@@ -16,7 +16,7 @@ internal enum class Stream(val id: Byte) {
 
 internal class Opened(val stream: Stream, val payload: ByteArray)
 
-/** Remembers which counters were seen, so a recorded packet cannot be replayed. Packets may arrive out of order within [size]. */
+// Remembers which counters were seen, so a recorded packet cannot be replayed. Packets may arrive out of order within size.
 internal class ReplayWindow(private val size: Int = 1024) {
     private val seen = BooleanArray(size)
     private var newest = -1L
@@ -41,7 +41,7 @@ internal class ReplayWindow(private val size: Int = 1024) {
     }
 }
 
-/** The counter is the nonce and must never repeat, so [seal] throws long before it could run out. */
+// The counter is the nonce and must never repeat, so seal throws long before it could run out.
 internal class Session(
     private val localIndex: Int,
     private val remoteIndex: Int,

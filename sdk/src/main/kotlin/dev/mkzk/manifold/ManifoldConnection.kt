@@ -19,13 +19,11 @@ private const val TAG = "Manifold"
 private const val RETRY_MIN_MS = 1_000L
 private const val RETRY_MAX_MS = 30_000L
 
-/** With no hub installed there is nothing to find by polling; the install broadcast does the work. */
+// With no hub installed there is nothing to find by polling; the install broadcast does the work.
 private const val RETRY_MAX_NOT_INSTALLED_MS = 300_000L
 
-/**
- * One binding to the hub that rebinds when it is missing, updated, force-stopped or killed. Polls rarely while the hub is
- * not installed and listens for the install. Runs on [worker]. One-shot: [open], [close], then make a new one.
- */
+// One binding to the hub that rebinds when it is missing, updated, force-stopped or killed. Polls rarely while the hub is
+// not installed and listens for the install. Runs on worker. One-shot: open, close, then make a new one.
 internal class ManifoldConnection(context: Context, private val listener: Listener) {
 
     interface Listener {

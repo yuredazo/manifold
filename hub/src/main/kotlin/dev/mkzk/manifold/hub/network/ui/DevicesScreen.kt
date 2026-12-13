@@ -415,7 +415,7 @@ private fun AddressRow(label: String, address: String) {
     )
 }
 
-/** Looked up only when asked, since it tells an outside service this phone's address. */
+// Looked up only when asked, since it tells an outside service this phone's address.
 @Composable
 private fun PublicAddress(port: Int) {
     var address by remember { mutableStateOf<String?>(null) }

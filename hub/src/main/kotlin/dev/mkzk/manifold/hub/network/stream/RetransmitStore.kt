@@ -1,6 +1,6 @@
 package dev.mkzk.manifold.hub.network.stream
 
-/** A frame is answered only so often: a receiver that keeps asking is on a link that will not deliver it. */
+// A frame is answered only so often: a receiver that keeps asking is on a link that will not deliver it.
 internal class RetransmitStore(
     private val keepFor: Long = 1_000_000_000L,
     private val keepBytes: Int = 4 shl 20,

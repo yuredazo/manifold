@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "Manifold"
 
-/** Unknown values count as pending, so a newer hub cannot open a door by accident. */
+// Unknown values count as pending, so a newer hub cannot open a door by accident.
 internal fun accessOf(wire: Int): ManifoldReceiver.Access = when (wire) {
     Manifold.ACCESS_ALLOWED -> ManifoldReceiver.Access.ALLOWED
     Manifold.ACCESS_BLOCKED -> ManifoldReceiver.Access.BLOCKED
@@ -183,8 +183,7 @@ public class ManifoldReceiver @JvmOverloads constructor(
                 subscription.audioSink,
             )
         } catch (e: RemoteException) {
-            // The hub died mid-call. It is not a refusal: the subscription is issued again when the hub is
-            // back.
+            // The hub died mid-call. It is not a refusal: the subscription is issued again when the hub is back.
             Log.w(TAG, "subscribe failed", e)
             return
         } catch (e: RuntimeException) {

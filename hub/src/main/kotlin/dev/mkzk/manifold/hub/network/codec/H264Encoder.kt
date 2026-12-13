@@ -16,13 +16,10 @@ private const val KEYFRAME_SECONDS = 2
 private const val REPEAT_AFTER_US = 200_000L
 private const val POLL_US = 100_000L
 
-/**
- * A frame older than this when it comes out is a repeat of an unchanged picture, not a measure of the
- * encoder.
- */
+// A frame older than this when it comes out is a repeat of an unchanged picture, not a measure of the encoder.
 private const val REPEAT_THRESHOLD_US = REPEAT_AFTER_US - 20_000L
 
-/** Every keyframe carries the stream parameters, so a late receiver can start from it. */
+// Every keyframe carries the stream parameters, so a late receiver can start from it.
 internal class H264Encoder(width: Int, height: Int, bitrateKbps: Int, frameRate: Int, private val onFrame: (Frame) -> Unit) {
 
     private val codec: MediaCodec
@@ -54,7 +51,7 @@ internal class H264Encoder(width: Int, height: Int, bitrateKbps: Int, frameRate:
         }
     }
 
-    /** Stops on another thread, so a caller that holds a lock does not wait for the codec. */
+    // Stops on another thread, so a caller that holds a lock does not wait for the codec.
     fun stop() {
         running = false
         Thread {
@@ -64,7 +61,7 @@ internal class H264Encoder(width: Int, height: Int, bitrateKbps: Int, frameRate:
         }.start()
     }
 
-    /** Some encoders refuse the low latency options, so a plain configuration is the fallback. */
+    // Some encoders refuse the low latency options, so a plain configuration is the fallback.
     private fun open(width: Int, height: Int, bitrateKbps: Int, frameRate: Int): MediaCodec {
         for (tuned in listOf(true, false)) {
             val candidate = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)

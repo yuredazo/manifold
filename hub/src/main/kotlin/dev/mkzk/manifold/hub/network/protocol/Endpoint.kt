@@ -5,7 +5,7 @@ import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
 
-/** No socket or clock of its own, so it can be tested without a network. Not thread-safe. */
+// No socket or clock of its own, so it can be tested without a network. Not thread-safe.
 internal class Endpoint(
     private val identity: Identity,
     private val devices: DeviceBook,
@@ -13,10 +13,10 @@ internal class Endpoint(
     private val transmit: (Address, ByteArray) -> Unit,
     private val listener: Listener,
     private val newKeyPair: () -> KeyPair = Crypto::generateKeyPair,
-    /** Stamps each hello. It has to keep growing across restarts and reboots, which [clock] does not. */
+    // Stamps each hello. It has to keep growing across restarts and reboots, which clock does not.
     private val wallClock: () -> Long = System::currentTimeMillis,
     private val log: (String) -> Unit = {},
-    /** Video and audio, which a sender may drop when it falls behind. Everything else goes through [transmit]. */
+    // Video and audio, which a sender may drop when it falls behind. Everything else goes through transmit.
     private val transmitMedia: (Address, ByteArray) -> Unit = transmit,
 ) {
     interface Listener {
@@ -58,7 +58,7 @@ internal class Endpoint(
 
         fun onVideo(device: Device, streamId: Int, fragment: ByteArray) {}
 
-        /** [timestamp] counts 90 kHz ticks on the same clock as the picture's. */
+        // timestamp counts 90 kHz ticks on the same clock as the picture's.
         fun onAudio(device: Device, streamId: Int, timestamp: Int, frame: ByteArray) {}
     }
 
@@ -68,7 +68,7 @@ internal class Endpoint(
         var pinged = 0L
         var probed = 0L
 
-        /** Negative until the first reply. */
+        // Negative until the first reply.
         var rttMs = -1f
         val rttSamples = ArrayDeque<Float>()
     }
@@ -184,16 +184,14 @@ internal class Endpoint(
         links[publicKey]?.control?.send(Control.KeyframeRequest(streamId), clock())
     }
 
-    /**
-     * Video is not resent when lost on its own: a late frame is no use, so the receiver asks for the pieces
-     * it still wants.
-     */
+    // Video is not resent when lost on its own: a late frame is no use, so the receiver asks for the pieces
+    // it still wants.
     fun sendVideo(publicKey: String, streamId: Int, fragments: List<ByteArray>) {
         val link = links[publicKey] ?: return
         for (fragment in fragments) transmitMedia(link.address, link.session.seal(Stream.Video, VideoPacket.encode(streamId, fragment)))
     }
 
-    /** Like video, audio is not resent: a late frame would only be heard as a glitch. */
+    // Like video, audio is not resent: a late frame would only be heard as a glitch.
     fun sendAudio(publicKey: String, streamId: Int, timestamp: Int, frame: ByteArray) {
         val link = links[publicKey] ?: return
         transmitMedia(link.address, link.session.seal(Stream.Audio, AudioPacket.encode(streamId, timestamp, frame)))

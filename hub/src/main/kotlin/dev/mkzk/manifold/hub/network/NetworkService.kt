@@ -21,10 +21,8 @@ private const val ID = 2
 private const val PREFS = "network"
 private const val WANTED_KEY = "listening"
 
-/**
- * Keeps the network side alive while the owner has it switched on. Android only lets an app hold a socket
- * in the background from a foreground service, hence the notification.
- */
+// Keeps the network side alive while the owner has it switched on. Android only lets an app hold a socket
+// in the background from a foreground service, hence the notification.
 class NetworkService : Service() {
 
     private var wifiLock: WifiManager.WifiLock? = null
@@ -60,10 +58,8 @@ class NetworkService : Service() {
         super.onDestroy()
     }
 
-    /**
-     * Power saving can hold a packet for a hundred milliseconds while the radio wakes. Low latency mode prevents that, but only
-     * while the app is in the foreground with the screen on; older versions only have high performance mode.
-     */
+    // Power saving can hold a packet for a hundred milliseconds while the radio wakes. Low latency mode prevents that, but only
+    // while the app is in the foreground with the screen on; older versions only have high performance mode.
     private fun holdWifiAwake() {
         wifiLock = applicationContext.getSystemService(WifiManager::class.java)
             ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "manifold:network")

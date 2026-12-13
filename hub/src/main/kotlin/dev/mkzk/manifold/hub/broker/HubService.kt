@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** A caller can only change what it registered itself. */
+// A caller can only change what it registered itself.
 class HubService : Service() {
 
     private enum class Role { SENDER, RECEIVER }

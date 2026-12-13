@@ -46,7 +46,7 @@ private val RowShape = RoundedCornerShape(18.dp)
 
 private val ControlShape = RoundedCornerShape(8.dp)
 
-/** Secondary text is dimmed from the main text color, since the wallpaper-based palette makes the usual grey too faint. */
+// Secondary text is dimmed from the main text color, since the wallpaper-based palette makes the usual grey too faint.
 @Composable
 internal fun secondaryText() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
 
@@ -156,7 +156,7 @@ internal fun ListRow(
     }
 }
 
-/** The whole row toggles, so the target is large without the row being tall. */
+// The whole row toggles, so the target is large without the row being tall.
 @Composable
 internal fun SwitchRow(
     title: String,

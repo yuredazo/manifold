@@ -14,7 +14,7 @@ import dev.mkzk.manifold.hub.broker.Registry
 import java.io.FileInputStream
 import java.io.IOException
 
-/** A muted preview still drains the pipe, so the sender is never held up. */
+// A muted preview still drains the pipe, so the sender is never held up.
 internal class PreviewSound {
     private val pipe = ParcelFileDescriptor.createPipe()
     private val track: AudioTrack
@@ -46,7 +46,7 @@ internal class PreviewSound {
         Thread(::pump, "manifold-sound").start()
     }
 
-    /** The thread ends once the sender has closed its end too, which it does when it is told to stop. */
+    // The thread ends once the sender has closed its end too, which it does when it is told to stop.
     fun stop() {
         playing = false
         runCatching { pipe[0].close() }
@@ -73,16 +73,14 @@ internal class PreviewSound {
     }
 
     private companion object {
-        /**
-         * About 60 ms. Whatever sits in this buffer is how far the sound lags the picture, and the hub already smooths
-         * what arrives, so a bigger buffer would only add lag.
-         */
+        // About 60 ms. Whatever sits in this buffer is how far the sound lags the picture, and the hub already smooths
+        // what arrives, so a bigger buffer would only add lag.
         const val BUFFER_BYTES = Manifold.AUDIO_SAMPLE_RATE * 4 * 6 / 100
         const val CHUNK_BYTES = 4096
     }
 }
 
-/** A receiver like any other, except the hub does not ask itself for permission. */
+// A receiver like any other, except the hub does not ask itself for permission.
 internal class PreviewSession(
     private val registry: Registry,
     private val owner: Owner,

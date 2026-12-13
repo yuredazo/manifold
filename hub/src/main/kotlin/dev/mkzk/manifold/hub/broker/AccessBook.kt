@@ -12,7 +12,7 @@ internal data class AppAccess(
     val certificateChanged: Boolean,
 )
 
-/** A different certificate later means the app is asked again. [Registry] calls it under its lock. */
+// A different certificate later means the app is asked again. Registry calls it under its lock.
 internal class AccessBook(stored: String?, private val save: (String) -> Unit) {
 
     private class Entry(var label: String, var access: Access, var trustedCert: String, var seenCert: String) {
@@ -76,6 +76,6 @@ internal class AccessBook(stored: String?, private val save: (String) -> Unit) {
         entries[parts[0]] = Entry(label = parts[4], access = access, trustedCert = parts[2], seenCert = parts[3])
     }
 
-    /** Labels come from other apps, so keep them from breaking the stored format. */
+    // Labels come from other apps, so keep them from breaking the stored format.
     private fun clean(label: String) = label.replace('\t', ' ').replace('\n', ' ').take(100)
 }

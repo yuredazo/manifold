@@ -53,7 +53,7 @@ private const val POLL_MS = 4L
 // Whatever the kernel holds is a delay the sender cannot see or drop, so a send waits early and the queue in front of it decides.
 private const val SEND_BUFFER_BYTES = 64 * 1024
 
-/** The network thread is the only one that touches the [DeviceBook] and the [Endpoint]. */
+// The network thread is the only one that touches the DeviceBook and the Endpoint.
 internal class Network(
     val identity: Identity,
     private val book: DeviceBook,
@@ -96,7 +96,7 @@ internal class Network(
     val state: StateFlow<NetworkState> = flow
     val devices: StateFlow<List<Device>> = book.devices
 
-    /** Devices that are open for pairing on this network, without the ones already paired. */
+    // Devices that are open for pairing on this network, without the ones already paired.
     val nearby: StateFlow<List<NearbyDevice>> = combine(discovery.nearby, book.devices) { found, paired ->
         val known = paired.mapTo(HashSet()) { it.fingerprint.take(16) }
         found.filter { it.id !in known }

@@ -138,7 +138,7 @@ class SenderService : Service() {
     }
 
     companion object {
-        /** The service runs in its own process, so the choice travels in the start intent. */
+        // The service runs in its own process, so the choice travels in the start intent.
         @Volatile private var transparent = false
 
         private const val EXTRA_TRANSPARENT = "transparent"
@@ -146,7 +146,7 @@ class SenderService : Service() {
         private const val EXTRA_NAME = "name"
         private const val EXTRA_STOP = "stop"
 
-        /** With [transparent] the feed draws a left half with no colour and a right half of half-transparent red. */
+        // With transparent the feed draws a left half with no colour and a right half of half-transparent red.
         fun start(context: Context, name: String, transparent: Boolean = false) {
             context.startService(
                 Intent(context, SenderService::class.java).putExtra(EXTRA_NAME, name).putExtra(EXTRA_TRANSPARENT, transparent),

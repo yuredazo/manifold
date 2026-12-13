@@ -84,7 +84,7 @@ internal class Updater(
     checkOnLaunch: Boolean,
     private val saveCheckOnLaunch: (Boolean) -> Unit,
     private val apiBase: String = "https://api.github.com",
-    /** A download link outside this prefix is refused even when the release data lists it. */
+    // A download link outside this prefix is refused even when the release data lists it.
     private val assetPrefix: String = "https://github.com/$REPO/releases/download/",
     private val now: () -> Long = System::currentTimeMillis,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -99,7 +99,7 @@ internal class Updater(
     val state: StateFlow<UpdateState> = flow
     val checkOnLaunch: StateFlow<Boolean> = checkFlow
 
-    /** Set only by the check at launch; one the user asked for already shows its answer on the About screen. */
+    // Set only by the check at launch; one the user asked for already shows its answer on the About screen.
     val announcement: StateFlow<Release?> = announcementFlow
 
     val version: String get() = currentVersion
@@ -111,7 +111,7 @@ internal class Updater(
         saveCheckOnLaunch(on)
     }
 
-    /** Once per process, so turning the screen or reopening the activity does not ask GitHub again. */
+    // Once per process, so turning the screen or reopening the activity does not ask GitHub again.
     fun checkOnLaunchIfWanted() {
         if (launchCheckDone || !checkFlow.value) return
         launchCheckDone = true
@@ -193,7 +193,7 @@ internal class Updater(
         return UpdateState.Failed(Problem.NO_DOWNLOAD, version)
     }
 
-    /** The APK is hashed on its way into the session, so a bad download is never committed. */
+    // The APK is hashed on its way into the session, so a bad download is never committed.
     private fun download(release: Release): UpdateState? {
         if (release.sizeBytes > MAX_DOWNLOAD_BYTES) return UpdateState.Failed(Problem.TOO_LARGE)
         val connection = open(release.assetUrl)

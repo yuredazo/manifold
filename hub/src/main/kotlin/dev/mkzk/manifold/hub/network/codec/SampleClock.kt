@@ -2,10 +2,8 @@ package dev.mkzk.manifold.hub.network.codec
 
 private const val CREEP_PER_MICRO = 200e-6
 
-/**
- * A read finishes later than its samples were made, so the stamp follows the earliest times seen and only creeps upward,
- * which also follows a source whose clock runs slow.
- */
+// A read finishes later than its samples were made, so the stamp follows the earliest times seen and only creeps upward,
+// which also follows a source whose clock runs slow.
 internal class SampleClock(private val sampleRate: Int) {
     private var anchorUs = 0.0
     private var lastUs = 0L

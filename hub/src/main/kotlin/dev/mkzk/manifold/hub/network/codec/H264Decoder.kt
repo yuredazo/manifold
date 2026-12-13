@@ -17,7 +17,7 @@ private const val MAX_TRACKED_FRAMES = 64
 
 private const val OPERATING_RATE = 120
 
-/** [onStall] fires when a frame was dropped because the decoder was behind; the picture is wrong until the next keyframe. */
+// onStall fires when a frame was dropped because the decoder was behind; the picture is wrong until the next keyframe.
 internal class H264Decoder(
     surface: Surface,
     width: Int,
@@ -79,7 +79,7 @@ internal class H264Decoder(
         }
     }
 
-    /** [renderAt] is on the `System.nanoTime` clock. Zero means as soon as the picture is ready. */
+    // renderAt is on the `System.nanoTime` clock. Zero means as soon as the picture is ready.
     fun push(frame: Frame, renderAt: Long = 0L) {
         handler.post {
             if (stopped) return@post
@@ -104,7 +104,7 @@ internal class H264Decoder(
         }
     }
 
-    /** Returns once the decoder has stopped drawing, so the caller may release the surface. */
+    // Returns once the decoder has stopped drawing, so the caller may release the surface.
     fun stop() {
         val done = CountDownLatch(1)
         handler.post {

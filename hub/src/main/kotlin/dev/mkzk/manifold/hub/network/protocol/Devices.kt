@@ -19,7 +19,7 @@ internal class Identity(val keys: KeyPair, val name: String) {
     val fingerprint: String get() = fingerprintOf(keys.public)
 }
 
-/** SHA-256 of a public key, in hex. This, not an address or a name, is what identifies a device. */
+// SHA-256 of a public key, in hex. This, not an address or a name, is what identifies a device.
 internal fun fingerprintOf(publicKey: ByteArray): String = Crypto.sha256(publicKey).toHex()
 
 internal fun readableFingerprint(fingerprint: String): String = fingerprint.take(16).chunked(4).joinToString(" ")

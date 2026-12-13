@@ -24,7 +24,7 @@ private const val ACTION_STOP = "dev.mkzk.manifold.hub.STOP_SCREEN"
 private const val EXTRA_CONSENT = "consent"
 private const val EXTRA_SOUND = "sound"
 
-/** Android only lets an app keep capturing the screen from a foreground service, and shows its notification. */
+// Android only lets an app keep capturing the screen from a foreground service, and shows its notification.
 class ScreenShareService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

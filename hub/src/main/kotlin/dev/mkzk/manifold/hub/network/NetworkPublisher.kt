@@ -25,7 +25,7 @@ import java.util.Locale
 private const val TAG = "NetworkPublisher"
 private const val STATS_TAG = "NetStats"
 
-/** So senders and receivers the hub made on behalf of another device are never offered on again. */
+// So senders and receivers the hub made on behalf of another device are never offered on again.
 internal const val REMOTE_PREFIX = "net:"
 
 private const val MAX_STREAMS_PER_DEVICE = 4
@@ -149,7 +149,7 @@ internal class NetworkPublisher(
 
     private fun alignDown(size: Float): Int = maxOf(ENCODER_ALIGNMENT, size.toInt() / ENCODER_ALIGNMENT * ENCODER_ALIGNMENT)
 
-    /** A feed whose sound cannot be encoded is still sent, without it. */
+    // A feed whose sound cannot be encoded is still sent, without it.
     private fun openAudio(source: ParcelFileDescriptor, device: Device, streamId: Int, key: Pair<String, Int>): AacEncoder? = try {
         AacEncoder(source) { timestamp, frame ->
             post {

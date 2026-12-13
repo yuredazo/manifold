@@ -4,12 +4,10 @@ import dev.mkzk.manifold.Manifold
 import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 
-/**
- * [soundOnly] has no picture, and its size is 0. It travels in bit 1 of the audio byte, so an older hub still reads "has audio".
- * [hasAlpha] travels in bit 2 and means the picture can be asked for with its transparency.
- */
+// soundOnly has no picture, and its size is 0. It travels in bit 1 of the audio byte, so an older hub still reads "has audio".
+// hasAlpha travels in bit 2 and means the picture can be asked for with its transparency.
 internal data class FeedInfo(
-    /** What subscribers ask for, so it stays the same for as long as the feed exists. */
+    // What subscribers ask for, so it stays the same for as long as the feed exists.
     val name: String,
     val width: Int,
     val height: Int,
@@ -17,7 +15,7 @@ internal data class FeedInfo(
     val hasAudio: Boolean,
     val soundOnly: Boolean = false,
     val hasAlpha: Boolean = false,
-    /** What people read, such as a window's title, which changes while the feed keeps its [name]. Empty means [name]. */
+    // What people read, such as a window's title, which changes while the feed keeps its name. Empty means name.
     val title: String = "",
     // The receiving device may steer this feed with its mouse. Bit 3 of the flags byte.
     val controllable: Boolean = false,
@@ -69,22 +67,22 @@ internal sealed interface Control {
         val height: Int,
         val bitrateKbps: Int,
         val audio: Boolean = false,
-        /** Older senders of this message leave it out, which means [DEFAULT_FPS]. */
+        // Older senders of this message leave it out, which means DEFAULT_FPS.
         val fps: Int = DEFAULT_FPS,
-        /** Asks for the picture with its transparency, packed into the stream. A hub that does not know it sends an opaque picture. */
+        // Asks for the picture with its transparency, packed into the stream. A hub that does not know it sends an opaque picture.
         val alpha: Boolean = false,
     ) : Control {
         companion object {
             const val DEFAULT_FPS = 30
             const val MAX_FPS = 60
 
-            /** Colour and alpha share one picture twice as tall as the feed, which has to stay within what encoders take. */
+            // Colour and alpha share one picture twice as tall as the feed, which has to stay within what encoders take.
             const val MAX_ALPHA_WIDTH = 3840
             const val MAX_ALPHA_HEIGHT = 2048
         }
     }
 
-    /** A reason this version does not know reads as [FAILED]. */
+    // A reason this version does not know reads as FAILED.
     enum class Refusal(val code: Int) {
         NOT_SHARED(1),
         NOT_FOUND(2),
@@ -107,10 +105,10 @@ internal sealed interface Control {
 
     data class TimeReply(val sentAt: Long) : Control
 
-    /** Empty [indexes] means the whole frame. Never resent itself. */
+    // Empty indexes means the whole frame. Never resent itself.
     data class Nack(val streamId: Int, val frameId: Int, val indexes: List<Int>) : Control
 
-    /** [jitterMs10] is in tenths of a millisecond. Never resent. */
+    // jitterMs10 is in tenths of a millisecond. Never resent.
     data class StreamReport(
         val streamId: Int,
         val windowMs: Int,
@@ -120,10 +118,8 @@ internal sealed interface Control {
         val jitterMs10: Int,
     ) : Control
 
-    /**
-     * What the publisher sees of a stream, once a second. Times are in tenths of a millisecond so a fast
-     * encoder still shows a number.
-     */
+    // What the publisher sees of a stream, once a second. Times are in tenths of a millisecond so a fast
+    // encoder still shows a number.
     data class SenderStats(val streamId: Int, val bitrateKbps: Int, val fps10: Int, val encodeMs10: Int, val sendMs10: Int) : Control
 
     // Every address the sender listens on, so the other side can still reach it from another network, such as over a VPN.
@@ -173,14 +169,12 @@ internal sealed interface Decoded {
     data class Ack(val id: Int) : Decoded
     data class Message(val id: Int, val control: Control) : Decoded
 
-    /**
-     * A header this version can read with a kind or body it cannot. It is still acknowledged, or its sender
-     * would resend it until it gave up on the link.
-     */
+    // A header this version can read with a kind or body it cannot. It is still acknowledged, or its sender
+    // would resend it until it gave up on the link.
     data class Unrecognized(val id: Int) : Decoded
 }
 
-/** Input from the other device is parsed defensively: nothing throws. */
+// Input from the other device is parsed defensively: nothing throws.
 internal object ControlCodec {
     const val MAX_FEEDS = 64
 
@@ -354,7 +348,7 @@ internal object ControlCodec {
         )
     }
 
-    /** A request for more pieces than fit is a request for the whole frame. */
+    // A request for more pieces than fit is a request for the whole frame.
     private fun encodeNack(request: Control.Nack): ByteArray {
         val indexes = if (request.indexes.size > MAX_NACK_INDEXES) emptyList() else request.indexes
         val out = ByteBuffer.allocate(8 + 2 * indexes.size)
@@ -393,7 +387,7 @@ internal object ControlCodec {
             .array()
     }
 
-    /** A request with a name or a size the hub would not accept from a local app is not a request. */
+    // A request with a name or a size the hub would not accept from a local app is not a request.
     private fun readSubscribe(reader: ByteBuffer): Control.Subscribe? {
         val streamId = reader.getShort().toInt() and 0xFFFF
         val width = reader.getShort().toInt() and 0xFFFF

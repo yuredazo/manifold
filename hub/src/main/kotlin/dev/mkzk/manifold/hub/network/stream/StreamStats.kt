@@ -18,11 +18,11 @@ internal data class ReceiveWindow(
     val assemblyMs: Float,
     val decodeMs: Float,
     val playoutMs: Float,
-    /** Smoothed as in RFC 3550. */
+    // Smoothed as in RFC 3550.
     val jitterMs: Float,
 )
 
-/** Times are nanoseconds from one monotonic clock. Not thread-safe. */
+// Times are nanoseconds from one monotonic clock. Not thread-safe.
 internal class ReceiveStats(private var windowStart: Long) {
     private var bytes = 0L
     private var frames = 0
@@ -145,7 +145,7 @@ internal class SendStats(private var windowStart: Long) {
     private var sendNs = 0L
     private var sent = 0
 
-    /** [captureLagMs] is negative where the encoder could not tell. */
+    // captureLagMs is negative where the encoder could not tell.
     fun frame(byteCount: Int, captureLagMs: Float) {
         bytes += byteCount
         frames++

@@ -8,7 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 
-/** Registers its result handlers on creation, so it has to be created while the activity is being set up. */
+// Registers its result handlers on creation, so it has to be created while the activity is being set up.
 internal class ScreenShareRequest(private val activity: ComponentActivity) {
     private var withSound = false
 

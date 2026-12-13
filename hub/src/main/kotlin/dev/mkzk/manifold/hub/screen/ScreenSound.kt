@@ -20,7 +20,7 @@ import kotlin.math.max
 
 private const val TAG = "ScreenSound"
 
-/** One AAC frame is 1024 samples, which is what the encoder reads at a time. */
+// One AAC frame is 1024 samples, which is what the encoder reads at a time.
 private const val SOUND_CHUNK_BYTES = 1024 * 2 * Manifold.AUDIO_CHANNELS
 
 internal class SoundCapture(

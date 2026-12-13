@@ -42,14 +42,14 @@ private const val NANOS_PER_MS = 1_000_000L
 private const val UNKNOWN_RTT_MS = 20f
 private const val MIN_NACK_INTERVAL_NS = 10_000_000L
 
-/** The delay grows when the link stalls and shrinks slowly afterwards, which keeps it short without freezing. */
+// The delay grows when the link stalls and shrinks slowly afterwards, which keeps it short without freezing.
 private const val SPIKE_MEMORY_NS = 10_000_000_000L
 private const val SPIKE_FACTOR = 1.1
 
-/** Sound changes pitch if it is played faster than it was made, so the delay may shrink by this much of every second. */
+// Sound changes pitch if it is played faster than it was made, so the delay may shrink by this much of every second.
 private const val MAX_SHRINK_RATE = 0.003
 
-/** Leaves room to decode and draw a frame that was held back to its due time. */
+// Leaves room to decode and draw a frame that was held back to its due time.
 private const val HOLD_MARGIN_NS = 60_000_000L
 private const val DECODE_LEAD_NS = 40_000_000L
 
@@ -104,7 +104,7 @@ internal class RemoteFeeds(
     ) {
         val buffer = FrameBuffer()
 
-        /** Picture and sound share it, which is what keeps them together. */
+        // Picture and sound share it, which is what keeps them together.
         val playout = PlayoutClock(SPIKE_MEMORY_NS, profile.maxExtraDelayMs * NANOS_PER_MS, profile.minDelayMs * NANOS_PER_MS, SPIKE_FACTOR, MAX_SHRINK_RATE)
         val videoDue = ArrayDeque<DueFrame>()
         val stats = ReceiveStats(System.nanoTime())
@@ -130,7 +130,7 @@ internal class RemoteFeeds(
     ) : SenderLink {
         override val key = Any()
 
-        /** What the registry named it, which local apps subscribe by. */
+        // What the registry named it, which local apps subscribe by.
         var registryName = ""
 
         override fun deliver(subscriptionId: String, surface: Surface?, width: Int, height: Int, audioSink: ParcelFileDescriptor?) {
@@ -148,7 +148,7 @@ internal class RemoteFeeds(
     private val streams = HashMap<Pair<String, Int>, Received>()
     private val lastStreamId = HashMap<String, Int>()
 
-    /** Titles of the feeds each device sends, by registry name. A feed keeps its name when its title changes, so nobody is dropped. */
+    // Titles of the feeds each device sends, by registry name. A feed keeps its name when its title changes, so nobody is dropped.
     private val titles = HashMap<String, Map<String, String>>()
     private val controllable = HashMap<String, Set<String>>()
     private val captured = HashSet<String>()
@@ -261,7 +261,7 @@ internal class RemoteFeeds(
         publishControllable(deviceKey, emptySet())
     }
 
-    /** The other device will not send this stream, so waiting for its picture would never end. */
+    // The other device will not send this stream, so waiting for its picture would never end.
     fun onRefused(device: Device, refusal: Control.SubscribeRefused) {
         val stream = streams[device.publicKey to refusal.streamId] ?: return
         stopStream(stream.subscriptionId)

@@ -15,7 +15,7 @@ import org.bouncycastle.crypto.params.X25519PublicKeyParameters
 
 internal class KeyPair(val private: ByteArray, val public: ByteArray)
 
-/** Nothing here is original cryptography: these are the Noise primitives as the specification defines them. */
+// Nothing here is original cryptography: these are the Noise primitives as the specification defines them.
 internal object Crypto {
     const val KEY_LENGTH = 32
     const val TAG_LENGTH = 16
@@ -33,7 +33,7 @@ internal object Crypto {
         return KeyPair(key.encoded, key.generatePublicKey().encoded)
     }
 
-    /** Fails if the other side sent a weak point, which gives an all-zero secret. */
+    // Fails if the other side sent a weak point, which gives an all-zero secret.
     fun diffieHellman(private: ByteArray, public: ByteArray): ByteArray {
         val agreement = X25519Agreement()
         agreement.init(X25519PrivateKeyParameters(private, 0))

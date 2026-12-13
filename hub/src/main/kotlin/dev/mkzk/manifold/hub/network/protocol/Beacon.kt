@@ -1,12 +1,10 @@
 package dev.mkzk.manifold.hub.network.protocol
 
-/** What a device broadcasts while it lets others pair with it. [id] is the first 8 bytes of its fingerprint, in hex. */
+// What a device broadcasts while it lets others pair with it. id is the first 8 bytes of its fingerprint, in hex.
 internal class Beacon(val id: String, val port: Int, val name: String)
 
-/**
- * `"MNFD" | version(1) | port(2) | id(8) | name length(1) | name`, big-endian. Nothing in it is authenticated, so it only
- * says where to try; the pairing code is what establishes who answers.
- */
+// `"MNFD" | version(1) | port(2) | id(8) | name length(1) | name`, big-endian. Nothing in it is authenticated, so it only
+// says where to try; the pairing code is what establishes who answers.
 internal object BeaconCodec {
     const val PORT = 47201
     const val MAX_NAME_BYTES = 64
