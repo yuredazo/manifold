@@ -1,4 +1,8 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.io.ByteArrayOutputStream
 import java.util.Properties
+import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -7,11 +11,95 @@ plugins {
     id("com.mikepenz.aboutlibraries.plugin.android")
 }
 
+abstract class RustLicenses @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:Internal
+    abstract val workspace: DirectoryProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val manifests: ConfigurableFileCollection
+
+    @get:Input
+    abstract val roots: ListProperty<String>
+
+    @get:Input
+    abstract val target: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val output = ByteArrayOutputStream()
+        exec.exec {
+            workingDir = workspace.get().asFile
+            commandLine("cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target.get())
+            standardOutput = output
+        }
+        val metadata = JsonSlurper().parseText(output.toString(Charsets.UTF_8)) as Map<*, *>
+        val packages = (metadata["packages"] as List<*>).map { it as Map<*, *> }.associateBy { it["id"] as String }
+        val nodes = ((metadata["resolve"] as Map<*, *>)["nodes"] as List<*>).map { it as Map<*, *> }.associateBy { it["id"] as String }
+        val reached = linkedSetOf<String>()
+        val waiting = ArrayDeque(packages.values.filter { it["source"] == null && it["name"] in roots.get() }.map { it["id"] as String })
+        while (waiting.isNotEmpty()) {
+            val id = waiting.removeFirst()
+            if (!reached.add(id)) continue
+            for (dep in nodes[id]?.get("deps") as List<*>? ?: emptyList<Any>()) {
+                dep as Map<*, *>
+                val kinds = (dep["dep_kinds"] as List<*>).map { (it as Map<*, *>)["kind"] }
+                if (null in kinds) waiting.add(dep["pkg"] as String)
+            }
+        }
+        val texts = mutableListOf<String>()
+        fun keep(text: String) = texts.indexOf(text).takeIf { it >= 0 } ?: texts.size.also { texts.add(text) }
+        val crates = reached.mapNotNull { packages[it] }.filter { it["source"] != null }.map { crate ->
+            val license = crate["license"] as String? ?: "See its files"
+            val folder = File(crate["manifest_path"] as String).parentFile
+            val files = folder.listFiles { file ->
+                file.isFile && listOf("license", "licence", "copying", "notice").any { file.name.lowercase().startsWith(it) }
+            }.orEmpty().sortedBy { it.name }
+            val found = files.map { keep(it.readText().trim()) }
+            val authors = (crate["authors"] as List<*>?).orEmpty().joinToString(", ").ifEmpty { "the ${crate["name"]} authors" }
+            mapOf(
+                "name" to crate["name"],
+                "version" to crate["version"],
+                "license" to license,
+                "texts" to found.ifEmpty { standardTexts(license, authors).map(::keep) },
+            )
+        }.sortedBy { (it["name"] as String).lowercase() }
+        File(outputDir.get().asFile, "rust_crates.json").writeText(JsonOutput.toJson(mapOf("texts" to texts, "crates" to crates)))
+    }
+
+    private fun standardTexts(license: String, authors: String): List<String> = buildList {
+        add("The package of this crate has no license file. It is published by $authors under $license.")
+        if ("MIT" in license) add(
+            """
+            Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+            The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+            THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+            """.trimIndent(),
+        )
+        if ("Apache-2.0" in license) add(
+            """
+            Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in compliance with the License. You may obtain a copy of the License at
+
+            https://www.apache.org/licenses/LICENSE-2.0
+
+            Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+            """.trimIndent(),
+        )
+    }
+}
+
+val rustNdkVersion = "28.2.13676358"
 val keystoreProperties = rootProject.file("keystore.properties")
 
 android {
     namespace = "dev.mkzk.manifold.hub"
     compileSdk = 37
+    ndkVersion = rustNdkVersion
 
     defaultConfig {
         applicationId = "dev.mkzk.manifold" + (findProperty("idSuffix") ?: "")
@@ -19,6 +107,10 @@ android {
         targetSdk = 36
         versionCode = 17
         versionName = "1.8.3"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
@@ -65,6 +157,49 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+    }
+}
+
+val buildRustAndroid = tasks.register<Exec>("buildRustAndroid") {
+    workingDir = file("../rust")
+    doFirst {
+        val localProps = rootProject.file("local.properties")
+        val sdkDir = if (localProps.isFile) {
+            Properties().apply { localProps.inputStream().use { load(it) } }.getProperty("sdk.dir")
+        } else {
+            null
+        } ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+        val ndkHome = System.getenv("ANDROID_NDK_HOME")
+            ?: sdkDir?.let { File(it, "ndk/$rustNdkVersion").takeIf(File::isDirectory)?.absolutePath }
+        if (ndkHome != null) {
+            environment("ANDROID_NDK_HOME", ndkHome)
+        }
+    }
+    commandLine("cargo", "ndk", "-t", "arm64-v8a", "-t", "armeabi-v7a", "-o", file("src/main/jniLibs").absolutePath, "build", "--release", "--locked")
+    inputs.dir("../rust/src")
+    inputs.files("../rust/Cargo.toml", "../rust/Cargo.lock")
+    inputs.dir("../../core/src")
+    inputs.file("../../core/Cargo.toml")
+    outputs.dir("src/main/jniLibs")
+}
+
+val rustLicenses = tasks.register<RustLicenses>("rustLicenses") {
+    group = "build"
+    description = "Lists the Rust crates built into the app with their license texts"
+    workspace.set(rootProject.layout.projectDirectory.dir("rust"))
+    manifests.from(rootProject.file("rust/Cargo.lock"), rootProject.file("rust/Cargo.toml"), rootProject.file("../core/Cargo.toml"))
+    roots.set(listOf("manifold-android"))
+    target.set("aarch64-linux-android")
+    outputDir.set(layout.buildDirectory.dir("generated/licenses"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(buildRustAndroid)
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(rustLicenses, RustLicenses::outputDir)
     }
 }
 

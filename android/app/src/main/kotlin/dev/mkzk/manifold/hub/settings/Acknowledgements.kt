@@ -59,6 +59,7 @@ import dev.mkzk.manifold.hub.ui.Zinc950
 import dev.mkzk.manifold.hub.ui.outfit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 private class Credit(val name: String, val use: Int, val license: String, val text: String)
 
@@ -92,7 +93,7 @@ private val credits = listOf(
 
 private fun libraries(context: Context): List<Notice> {
     val json = context.resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() }
-    return Libs.Builder().withJson(json).build().libraries
+    val java = Libs.Builder().withJson(json).build().libraries
         .filterNot { it.uniqueId.startsWith("dev.mkzk") }
         .map { library ->
             Notice(
@@ -102,7 +103,23 @@ private fun libraries(context: Context): List<Notice> {
                 library.licenses.joinToString("\n\n") { it.licenseContent ?: it.url.orEmpty() }.ifEmpty { library.website.orEmpty() },
             )
         }
-        .sortedBy { it.name.lowercase() }
+    return (java + rustCrates(context)).sortedBy { it.name.lowercase() }
+}
+
+private fun rustCrates(context: Context): List<Notice> {
+    val root = JSONObject(context.assets.open("rust_crates.json").bufferedReader().use { it.readText() })
+    val texts = root.getJSONArray("texts")
+    val crates = root.getJSONArray("crates")
+    return (0 until crates.length()).map { i ->
+        val crate = crates.getJSONObject(i)
+        val ids = crate.getJSONArray("texts")
+        Notice(
+            crate.getString("name"),
+            crate.getString("version"),
+            crate.getString("license"),
+            (0 until ids.length()).joinToString("\n\n") { texts.getString(ids.getInt(it)) },
+        )
+    }
 }
 
 @Composable

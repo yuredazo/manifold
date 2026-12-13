@@ -6,7 +6,7 @@ Before a larger change, open an issue to say what you plan. Installed apps and o
 
 ## Building and testing
 
-Android needs JDK 17 and the Android SDK (compile SDK 37). From the `android` folder:
+Android needs JDK 17, the Android SDK (compile SDK 37) and NDK 28.2.13676358, Rust with the `aarch64-linux-android` and `armv7-linux-androideabi` targets, and [cargo-ndk](https://github.com/bbqsrc/cargo-ndk). The build compiles the protocol in `core` for both ARM targets before the app. From the `android` folder:
 
 ```sh
 ./gradlew :app:assembleDebug      # the hub
