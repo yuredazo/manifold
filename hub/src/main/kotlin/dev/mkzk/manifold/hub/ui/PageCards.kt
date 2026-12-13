@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,12 +21,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,46 +53,18 @@ internal fun PageDivider() {
 }
 
 @Composable
-internal fun PageRow(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    note: String? = null,
-    value: String? = null,
-    valueColor: Color? = null,
-    external: Boolean = false,
-    role: Role = Role.Button,
-    trailing: (@Composable () -> Unit)? = null,
-) {
+internal fun PageRow(label: String, icon: ImageVector, onClick: () -> Unit, value: String? = null, external: Boolean = false) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(role = role, onClick = onClick)
-            .padding(horizontal = Gutter, vertical = if (note != null) 10.dp else 0.dp),
+        Modifier.fillMaxWidth().height(56.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = Gutter),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(icon, contentDescription = null, tint = Zinc50, modifier = Modifier.size(20.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = outfit(15), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (note != null) Text(note, style = outfit(13, color = TextSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+        Text(label, Modifier.weight(1f), style = outfit(15), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (value != null) {
-            Text(value, style = outfit(14, color = valueColor ?: TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+            Text(value, style = outfit(14, color = TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
         }
-        when {
-            trailing != null -> trailing()
-            external -> Icon(Lucide.ExternalLink, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-            else -> Icon(Lucide.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-@Composable
-internal fun PageSwitch(label: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
-    PageRow(label, icon, onClick = { onChange(!checked) }, role = Role.Switch) {
-        Switch(checked = checked, onCheckedChange = null)
+        Icon(if (external) Lucide.ExternalLink else Lucide.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
     }
 }
 

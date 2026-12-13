@@ -100,7 +100,7 @@ internal fun HubShell(
         label = "page",
     ) { shown ->
         when (shown) {
-            Page.Settings -> SettingsPage(notificationsOn, openNotificationSettings, openAcknowledgements = { page = Page.Acknowledgements }, onBack = { page = Page.Main })
+            Page.Settings -> SettingsPage(openNotificationSettings, openAcknowledgements = { page = Page.Acknowledgements }, onBack = { page = Page.Main })
             Page.Acknowledgements -> AcknowledgementsPage(onBack = { page = Page.Settings })
             Page.Main -> Surface(Modifier.fillMaxSize(), color = Zinc950, contentColor = Zinc50) {
                 Column {
