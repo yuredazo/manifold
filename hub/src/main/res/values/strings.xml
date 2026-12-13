@@ -173,14 +173,10 @@
     <string name="buttons_add">Button</string>
     <string name="buttons_done">Done</string>
     <string name="buttons_empty">Add a button, then drag it where your thumb rests</string>
-    <string name="buttons_keys">Keys</string>
     <string name="buttons_keys_none">No keys</string>
-    <string name="buttons_mouse">Mouse button</string>
-    <string name="buttons_mouse_none">No mouse button</string>
     <string name="buttons_mouse_left">Left button</string>
     <string name="buttons_mouse_middle">Middle button</string>
     <string name="buttons_mouse_right">Right button</string>
-    <string name="buttons_mouse_hint">Tap a part to send it, tap it again to clear.</string>
     <string name="buttons_delete">Delete button</string>
     <string name="buttons_close">Close</string>
     <string name="buttons_more_keys">More</string>
@@ -192,8 +188,6 @@
     <string name="buttons_show_label">Show label</string>
     <string name="buttons_opacity">Opacity</string>
     <string name="buttons_opacity_follow">Layout</string>
-    <string name="buttons_controller">Controller</string>
-    <string name="buttons_stick">Stick</string>
     <string name="buttons_add_title">Add</string>
     <string name="buttons_add_left_stick">Left stick</string>
     <string name="buttons_add_right_stick">Right stick</string>

@@ -195,15 +195,14 @@ internal fun StickFace(button: GameButton, tilt: Offset, active: Boolean, direct
 }
 
 // Layouts store positions as shares of the screen, so these dp distances are turned into shares for the phone the layout
-// is made on, held sideways. That keeps the face buttons a tight diamond on any screen. The right side leaves room for the
-// control rail.
+// is made on, held sideways. That keeps the face buttons a tight diamond on any screen. Both sides leave room for the
+// control pills.
 internal fun controllerButtons(newId: () -> Long, width: Float, height: Float): List<GameButton> {
-    val left = 28f
-    val right = width - 96f
-    val top = 40f
-    val bottom = height - 16f
-    val faceX = right - 120f
-    val faceY = bottom - 130f
+    val left = 84f
+    val right = width - 84f
+    val top = 46f
+    val middle = height / 2
+    val faceX = right - 96f
     fun at(x: Float, y: Float, diameter: Float, bits: Int = 0, stick: Stick? = null) = GameButton(
         newId(),
         (x / width).coerceIn(0f, 1f),
@@ -214,18 +213,18 @@ internal fun controllerButtons(newId: () -> Long, width: Float, height: Float): 
         showLabel = stick == null,
     )
     return listOf(
-        at(left + 100f, bottom - 110f, 140f, stick = Stick.LEFT),
-        at(left + 250f, bottom - 70f, 104f, stick = Stick.DPAD),
-        at(right - 290f, bottom - 70f, 120f, stick = Stick.RIGHT),
-        at(faceX, faceY + 56f, 52f, PAD_A),
-        at(faceX + 56f, faceY, 52f, PAD_B),
-        at(faceX - 56f, faceY, 52f, PAD_X),
-        at(faceX, faceY - 56f, 52f, PAD_Y),
-        at(left + 70f, top, 48f, PAD_LEFT_TRIGGER_KEY),
-        at(left + 150f, top, 48f, PAD_LEFT_SHOULDER),
-        at(right - 70f, top, 48f, PAD_RIGHT_TRIGGER_KEY),
-        at(right - 150f, top, 48f, PAD_RIGHT_SHOULDER),
-        at(width / 2 - 40f, top, 44f, PAD_BACK),
-        at(width / 2 + 40f, top, 44f, PAD_START),
+        at(left + 90f, middle, 112f, stick = Stick.LEFT),
+        at(left + 241f, height - 103f, 110f, stick = Stick.DPAD),
+        at(right - 233f, height - 96f, 100f, stick = Stick.RIGHT),
+        at(faceX, middle + 54f, 54f, PAD_A),
+        at(faceX + 54f, middle, 54f, PAD_B),
+        at(faceX - 54f, middle, 54f, PAD_X),
+        at(faceX, middle - 54f, 54f, PAD_Y),
+        at(left + 50f, top, 48f, PAD_LEFT_TRIGGER_KEY),
+        at(left + 106f, top, 48f, PAD_LEFT_SHOULDER),
+        at(right - 50f, top, 48f, PAD_RIGHT_TRIGGER_KEY),
+        at(right - 106f, top, 48f, PAD_RIGHT_SHOULDER),
+        at(width / 2 - 38f, top + 4f, 52f, PAD_BACK),
+        at(width / 2 + 38f, top + 4f, 52f, PAD_START),
     )
 }

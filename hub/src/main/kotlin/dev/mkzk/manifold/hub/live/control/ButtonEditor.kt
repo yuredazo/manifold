@@ -7,14 +7,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -33,29 +32,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Adjust
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Gamepad
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Opacity
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -91,40 +73,55 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.Circle
+import com.composables.icons.lucide.CircleDot
+import com.composables.icons.lucide.Copy
+import com.composables.icons.lucide.Droplet
+import com.composables.icons.lucide.Gamepad
+import com.composables.icons.lucide.Keyboard
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pencil
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.X
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.network.RemoteAction
 import dev.mkzk.manifold.hub.network.protocol.MouseButton
 import dev.mkzk.manifold.hub.ui.ButtonKind
 import dev.mkzk.manifold.hub.ui.ConfirmModal
+import dev.mkzk.manifold.hub.ui.DangerInk
 import dev.mkzk.manifold.hub.ui.ModalButton
 import dev.mkzk.manifold.hub.ui.ModalField
 import dev.mkzk.manifold.hub.ui.Sheet
-import dev.mkzk.manifold.hub.ui.SheetTitle
-import dev.mkzk.manifold.hub.ui.secondaryText
+import dev.mkzk.manifold.hub.ui.SheetHeader
+import dev.mkzk.manifold.hub.ui.TextSecondary
+import dev.mkzk.manifold.hub.ui.Zinc200
+import dev.mkzk.manifold.hub.ui.Zinc50
+import dev.mkzk.manifold.hub.ui.Zinc800
+import dev.mkzk.manifold.hub.ui.Zinc900
+import dev.mkzk.manifold.hub.ui.Zinc950
+import dev.mkzk.manifold.hub.ui.outfit
 import kotlin.math.roundToInt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
 // Five percent apart from 10 to 100.
 private const val OPACITY_STEPS = 17
-private val PanelWidth = 296.dp
 private val ControlHeight = 40.dp
 private val FieldHeight = 48.dp
-private val PanelShape = RoundedCornerShape(28.dp)
-private val GroupShape = RoundedCornerShape(20.dp)
-private val KeyShape = RoundedCornerShape(10.dp)
+private val StripHeight = 56.dp
+private val StripShape = RoundedCornerShape(28.dp)
+private val KeyShape = RoundedCornerShape(12.dp)
 private val MiniPanelWidth = 236.dp
 // Tiles sit concentric inside the small panels: 22 dp corners less 10 dp padding.
 private val MiniPanelShape = RoundedCornerShape(22.dp)
 private val TileShape = RoundedCornerShape(12.dp)
-private val MouseWidth = 64.dp
-private val MouseHeight = 92.dp
-private val MouseShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 30.dp, bottomEnd = 30.dp)
 
 // Keys most games bind, offered first so a button rarely needs the full keyboard.
 private val CommonKeys = listOf(
@@ -147,10 +144,13 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
     var moving by remember { mutableStateOf(false) }
     var layoutOpacity by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
+    var buttonOpacity by remember { mutableStateOf(false) }
     val layout = store.current
     val chosen = layout.buttons.firstOrNull { it.id == selected }
-    if (chosen == null) allKeys = false
-    val scheme = MaterialTheme.colorScheme
+    if (chosen == null) {
+        allKeys = false
+        buttonOpacity = false
+    }
 
     BoxWithConstraints(
         modifier
@@ -227,8 +227,7 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
         if (layout.buttons.isEmpty()) {
             Text(
                 stringResource(R.string.buttons_empty),
-                color = Color.White.copy(alpha = 0.8f),
-                style = MaterialTheme.typography.bodyMedium,
+                style = outfit(14, color = TextSecondary, balanced = true),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
             )
@@ -307,9 +306,9 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
                                 if (moved || copied) store.save()
                             }
                         },
-                    fill = if (on) scheme.primary.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.35f),
-                    border = if (on) BorderStroke(2.dp, scheme.primary) else BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
-                    text = Color.White.copy(alpha = if (button.showLabel) 1f else 0.4f),
+                    fill = Zinc950.copy(alpha = 0.2f),
+                    border = if (on) BorderStroke(2.dp, Zinc200) else BorderStroke(1.5.dp, Zinc50.copy(alpha = 0.4f)),
+                    text = Zinc50.copy(alpha = if (button.showLabel) 1f else 0.4f),
                 )
             }
         }
@@ -319,9 +318,9 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
             val forButton = mode == Naming.RenameButton
             NameBar(
                 icon = when (mode) {
-                    Naming.NewLayout -> Icons.Outlined.Add
-                    Naming.DuplicateLayout -> Icons.Outlined.ContentCopy
-                    else -> Icons.Outlined.Edit
+                    Naming.NewLayout -> Lucide.Plus
+                    Naming.DuplicateLayout -> Lucide.Copy
+                    else -> Lucide.Pencil
                 },
                 initial = when (mode) {
                     Naming.NewLayout -> stringResource(R.string.layout_default, store.layouts.size + 1)
@@ -347,36 +346,34 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
             }
             return@BoxWithConstraints
         }
-        val panelAtStart = wide && chosen != null && chosen.x > 0.5f
-        val panelAtTop = !wide && chosen != null && chosen.y > 0.5f
-        fun under(top: Boolean) = layout.buttons.count { it.x in 0.2f..0.8f && if (top) it.y < 0.2f else it.y > 0.8f }
-        val toolbarAtTop = when {
-            !wide && chosen != null && !allKeys -> !panelAtTop
-            allKeys -> true
-            else -> under(top = true) <= under(top = false)
+        val edge = Modifier.safeDrawingPadding().padding(12.dp)
+        if (chosen == null && layout.buttons.isNotEmpty() && !adding && !layoutOpacity) {
+            Text(
+                stringResource(R.string.buttons_hint),
+                style = outfit(13, color = TextSecondary, balanced = true),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.TopCenter).then(edge).widthIn(max = 420.dp),
+            )
         }
-        val beside = if (chosen != null && !allKeys && wide) PanelWidth + 24.dp else 0.dp
-        Toolbar(
-            layoutName = layout.name,
-            opacity = layout.opacity,
-            onLayouts = { layoutsOpen = true },
-            onOpacity = {
-                layoutOpacity = !layoutOpacity
-                adding = false
-                selected = null
-            },
-            onAdd = {
-                adding = !adding
-                layoutOpacity = false
-                selected = null
-            },
-            onDone = onDone,
-            modifier = Modifier
-                .align(if (toolbarAtTop) Alignment.TopCenter else Alignment.BottomCenter)
-                .safeDrawingPadding()
-                .padding(vertical = 12.dp)
-                .padding(start = if (panelAtStart) beside else 0.dp, end = if (panelAtStart) 0.dp else beside),
-        )
+        if (!(chosen != null && allKeys)) {
+            Toolbar(
+                layoutName = layout.name,
+                opacity = layout.opacity,
+                onLayouts = { layoutsOpen = true },
+                onOpacity = {
+                    layoutOpacity = !layoutOpacity
+                    adding = false
+                    selected = null
+                },
+                onAdd = {
+                    adding = !adding
+                    layoutOpacity = false
+                    selected = null
+                },
+                onDone = onDone,
+                modifier = Modifier.align(Alignment.BottomEnd).then(edge),
+            )
+        }
 
         if (adding && chosen == null) {
             fun add(stick: Stick?) {
@@ -390,27 +387,26 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
                 selected = id
                 adding = false
             }
-            ToolbarPanel(atTop = toolbarAtTop) {
+            ToolbarPanel {
                 PanelTitle(stringResource(R.string.buttons_add_title))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChoiceTile(stringResource(R.string.buttons_add), Icons.Outlined.RadioButtonUnchecked, Modifier.weight(1f)) { add(null) }
-                    ChoiceTile(stringResource(R.string.buttons_add_dpad), Icons.Outlined.Gamepad, Modifier.weight(1f)) { add(Stick.DPAD) }
+                    ChoiceTile(stringResource(R.string.buttons_add), Lucide.Circle, Modifier.weight(1f)) { add(null) }
+                    ChoiceTile(stringResource(R.string.buttons_add_dpad), Lucide.Gamepad, Modifier.weight(1f)) { add(Stick.DPAD) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChoiceTile(stringResource(R.string.buttons_add_left_stick), Icons.Outlined.Adjust, Modifier.weight(1f)) { add(Stick.LEFT) }
-                    ChoiceTile(stringResource(R.string.buttons_add_right_stick), Icons.Outlined.Adjust, Modifier.weight(1f)) { add(Stick.RIGHT) }
+                    ChoiceTile(stringResource(R.string.buttons_add_left_stick), Lucide.CircleDot, Modifier.weight(1f)) { add(Stick.LEFT) }
+                    ChoiceTile(stringResource(R.string.buttons_add_right_stick), Lucide.CircleDot, Modifier.weight(1f)) { add(Stick.RIGHT) }
                 }
             }
         }
 
         if (layoutOpacity && chosen == null) {
-            ToolbarPanel(atTop = toolbarAtTop) {
+            ToolbarPanel {
                 PanelTitle(stringResource(R.string.buttons_opacity_layout))
                 PillFader(layout.opacity, onChange = { value -> store.change(save = false) { it.copy(opacity = value) } }, onFinished = { store.save() })
                 Text(
                     stringResource(R.string.buttons_opacity_layout_hint),
-                    style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Heading),
-                    color = secondaryText(),
+                    style = outfit(13, color = TextSecondary, balanced = true),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -420,15 +416,15 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
         if (chosen != null && allKeys) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Floating(shape = CircleShape) {
-                    Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             chosen.keys.joinToString(" + ", transform = ::keyName).ifEmpty { stringResource(R.string.buttons_keys_none) },
-                            style = MaterialTheme.typography.titleSmall,
+                            style = outfit(15, FontWeight.Medium),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 14.dp).weight(1f, fill = false),
                         )
-                        Pill(stringResource(R.string.buttons_done), Icons.Outlined.Check, strong = true) { allKeys = false }
+                        Pill(stringResource(R.string.buttons_done), Lucide.Check, strong = true) { allKeys = false }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -437,42 +433,45 @@ internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Mo
                 })
             }
         } else if (chosen != null) {
-            Floating(
-                shape = PanelShape,
-                modifier = if (wide) {
-                    Modifier
-                        .align(if (panelAtStart) Alignment.CenterStart else Alignment.CenterEnd)
-                        .safeDrawingPadding()
-                        .padding(12.dp)
-                        .width(PanelWidth)
-                        .heightIn(max = maxHeight - 24.dp)
-                } else {
-                    Modifier
-                        .align(if (panelAtTop) Alignment.TopCenter else Alignment.BottomCenter)
-                        .safeDrawingPadding()
-                        .padding(12.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = maxHeight * 0.5f)
+            ButtonStrip(
+                button = chosen,
+                opacityOpen = buttonOpacity,
+                onKey = { usage -> store.changeButton(chosen.id) { it.copy(keys = it.keys.toggled(usage)) } },
+                onMouse = { mouse -> store.changeButton(chosen.id) { it.copy(mouse = mouse) } },
+                onShowLabel = { show -> store.changeButton(chosen.id) { it.copy(showLabel = show) } },
+                onPad = { bit -> store.changeButton(chosen.id) { it.copy(pad = it.pad xor bit) } },
+                onStick = { stick -> store.changeButton(chosen.id) { it.copy(stick = stick) } },
+                onAllKeys = { allKeys = true },
+                onOpacity = { buttonOpacity = !buttonOpacity },
+                onRename = { naming = Naming.RenameButton },
+                onDelete = {
+                    store.change { it.copy(buttons = it.buttons.filter { other -> other.id != chosen.id }) }
+                    selected = null
                 },
-            ) {
-                ButtonPanel(
-                    button = chosen,
-                    onKey = { usage -> store.changeButton(chosen.id) { it.copy(keys = it.keys.toggled(usage)) } },
-                    onMouse = { mouse -> store.changeButton(chosen.id) { it.copy(mouse = mouse) } },
-                    onShowLabel = { show -> store.changeButton(chosen.id) { it.copy(showLabel = show) } },
-                    onPad = { bit -> store.changeButton(chosen.id) { it.copy(pad = it.pad xor bit) } },
-                    onStick = { stick -> store.changeButton(chosen.id) { it.copy(stick = stick) } },
-                    layoutOpacity = layout.opacity,
-                    onOpacity = { value -> store.changeButton(chosen.id, save = false) { it.copy(opacity = value) } },
-                    onOpacitySaved = { store.save() },
-                    onAllKeys = { allKeys = true },
-                    onRename = { naming = Naming.RenameButton },
-                    onDelete = {
-                        store.change { it.copy(buttons = it.buttons.filter { other -> other.id != chosen.id }) }
-                        selected = null
-                    },
-                    onClose = { selected = null },
-                )
+                onClose = { selected = null },
+                modifier = Modifier.align(Alignment.TopCenter).then(edge).fillMaxWidth(),
+            )
+            if (buttonOpacity) {
+                Floating(
+                    shape = MiniPanelShape,
+                    modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(top = 12.dp + StripHeight + 8.dp, end = 12.dp).width(MiniPanelWidth),
+                ) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PanelTitle(stringResource(R.string.buttons_opacity))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            KeyCap(stringResource(R.string.buttons_opacity_follow), on = chosen.opacity == null) {
+                                store.changeButton(chosen.id) { it.copy(opacity = if (it.opacity == null) layout.opacity else null) }
+                            }
+                            PillFader(
+                                chosen.opacity ?: layout.opacity,
+                                onChange = { value -> store.changeButton(chosen.id, save = false) { it.copy(opacity = value) } },
+                                onFinished = { store.save() },
+                                height = 36.dp,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -535,7 +534,7 @@ private fun NameBar(
     }
     Floating(shape = CircleShape, modifier = modifier) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            RoundIcon(Icons.Outlined.Close, stringResource(R.string.common_cancel), size = FieldHeight, onClick = onCancel)
+            RoundIcon(Lucide.X, stringResource(R.string.common_cancel), size = FieldHeight, onClick = onCancel)
             ModalField(
                 text,
                 { text = it.take(limit) },
@@ -551,9 +550,8 @@ private fun NameBar(
 }
 
 @Composable
-private fun Floating(shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(modifier, shape = shape, color = scheme.surfaceContainer, border = BorderStroke(1.dp, scheme.outlineVariant), shadowElevation = 6.dp, content = content)
+private fun Floating(shape: Shape, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(modifier, shape = shape, color = Zinc900, contentColor = Zinc50, border = BorderStroke(1.dp, Zinc800), shadowElevation = 6.dp, content = content)
 }
 
 @Composable
@@ -567,26 +565,31 @@ private fun Toolbar(
     modifier: Modifier = Modifier,
 ) {
     Floating(shape = CircleShape, modifier = modifier) {
-        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Pill(layoutName, Icons.Outlined.ExpandMore, iconAfter = true, onClick = onLayouts)
-            Box(Modifier.width(1.dp).height(20.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Pill(percent(opacity), Icons.Outlined.Opacity, widest = percent(1f), onClick = onOpacity)
-            Pill(stringResource(R.string.buttons_add), Icons.Outlined.Add, onClick = onAdd)
-            Pill(stringResource(R.string.buttons_done), Icons.Outlined.Check, strong = true, onClick = onDone)
+        Row(Modifier.height(StripHeight).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Pill(layoutName, Lucide.ChevronDown, iconAfter = true, onClick = onLayouts)
+            ToolbarDivider()
+            Pill(percent(opacity), Lucide.Droplet, widest = percent(1f), onClick = onOpacity)
+            ToolbarDivider()
+            Pill(stringResource(R.string.buttons_add), Lucide.Plus, onClick = onAdd)
+            Pill(stringResource(R.string.buttons_done), Lucide.Check, strong = true, onClick = onDone)
         }
     }
 }
 
 @Composable
+private fun ToolbarDivider() {
+    Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(Zinc800))
+}
+
+@Composable
 // widest reserves room for the longest label the pill can show, so a changing number does not move its neighbours.
 private fun Pill(label: String, icon: ImageVector, iconAfter: Boolean = false, strong: Boolean = false, widest: String? = null, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val ink = if (strong) scheme.onPrimary else scheme.onSurface
+    val ink = if (strong) Zinc950 else Zinc50
     Row(
         Modifier
             .height(ControlHeight)
             .clip(CircleShape)
-            .then(if (strong) Modifier.background(scheme.primary) else Modifier)
+            .then(if (strong) Modifier.background(Zinc50) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(start = if (iconAfter) 16.dp else 12.dp, end = if (iconAfter) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -594,210 +597,100 @@ private fun Pill(label: String, icon: ImageVector, iconAfter: Boolean = false, s
     ) {
         if (!iconAfter) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
         Box(contentAlignment = Alignment.Center) {
-            val style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-            if (widest != null) Text(widest, style = style, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.alpha(0f))
-            Text(label, color = ink, style = style, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val style = outfit(15, FontWeight.Medium, ink).copy(fontFeatureSettings = "tnum")
+            if (widest != null) Text(widest, style = style, maxLines = 1, modifier = Modifier.alpha(0f))
+            Text(label, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (iconAfter) Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
-private fun RoundIcon(icon: ImageVector, description: String, size: Dp = ControlHeight, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
+private fun RoundIcon(icon: ImageVector, description: String, size: Dp = ControlHeight, tint: Color = Zinc50, active: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier
             .size(size)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(if (active) Zinc200 else Zinc800)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = description, tint = if (active) Zinc950 else tint, modifier = Modifier.size(18.dp))
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ButtonPanel(
+private fun ButtonStrip(
     button: GameButton,
+    opacityOpen: Boolean,
     onKey: (Int) -> Unit,
     onMouse: (MouseButton?) -> Unit,
     onShowLabel: (Boolean) -> Unit,
     onPad: (Int) -> Unit,
     onStick: (Stick) -> Unit,
-    layoutOpacity: Float,
-    onOpacity: (Float?) -> Unit,
-    onOpacitySaved: () -> Unit,
     onAllKeys: () -> Unit,
+    onOpacity: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val kind = stringResource(
-            when (button.stick) {
-                null -> R.string.buttons_add
-                Stick.LEFT -> R.string.buttons_add_left_stick
-                Stick.RIGHT -> R.string.buttons_add_right_stick
-                Stick.DPAD -> R.string.buttons_add_dpad
-            },
-        )
-        val title = if (button.stick != null) button.name.ifBlank { kind } else button.label().ifEmpty { stringResource(R.string.buttons_untitled) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(ControlHeight).clip(CircleShape).background(scheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-                Icon(
-                    when (button.stick) {
-                        null -> Icons.Outlined.RadioButtonUnchecked
-                        Stick.DPAD -> Icons.Outlined.Gamepad
-                        else -> Icons.Outlined.Adjust
-                    },
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
+    val kind = stringResource(
+        when (button.stick) {
+            null -> R.string.buttons_add
+            Stick.LEFT -> R.string.buttons_add_left_stick
+            Stick.RIGHT -> R.string.buttons_add_right_stick
+            Stick.DPAD -> R.string.buttons_add_dpad
+        },
+    )
+    val title = if (button.stick != null) button.name.ifBlank { kind } else button.label().ifEmpty { stringResource(R.string.buttons_untitled) }
+    Floating(shape = StripShape, modifier = modifier) {
+        Row(Modifier.height(StripHeight).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(horizontal = 8.dp).widthIn(max = 120.dp)) {
+                Text(title, style = outfit(16, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (title != kind) Text(kind, style = outfit(13, color = TextSecondary), maxLines = 1)
             }
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (title != kind) Text(kind, style = MaterialTheme.typography.labelMedium, color = secondaryText(), maxLines = 1)
-            }
-            RoundIcon(Icons.Outlined.Edit, stringResource(R.string.buttons_rename), onClick = onRename)
-            RoundIcon(Icons.Outlined.DeleteOutline, stringResource(R.string.buttons_delete), tint = scheme.error, onClick = onDelete)
-            RoundIcon(Icons.Outlined.Close, stringResource(R.string.buttons_close), onClick = onClose)
-        }
-
-        val opacity: @Composable () -> Unit = {
-            Group(stringResource(R.string.buttons_opacity)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KeyCap(stringResource(R.string.buttons_opacity_follow), on = button.opacity == null) {
-                        onOpacity(if (button.opacity == null) layoutOpacity else null)
-                        onOpacitySaved()
-                    }
-                    PillFader(button.opacity ?: layoutOpacity, onChange = onOpacity, onFinished = onOpacitySaved, height = 36.dp, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-        val stick = button.stick
-        if (stick != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.buttons_stick), style = MaterialTheme.typography.labelMedium, color = secondaryText(), modifier = Modifier.padding(horizontal = 6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChoiceTile(stringResource(R.string.buttons_add_left_stick), Icons.Outlined.Adjust, Modifier.weight(1f), on = stick == Stick.LEFT) { onStick(Stick.LEFT) }
-                    ChoiceTile(stringResource(R.string.buttons_add_right_stick), Icons.Outlined.Adjust, Modifier.weight(1f), on = stick == Stick.RIGHT) { onStick(Stick.RIGHT) }
-                    ChoiceTile(stringResource(R.string.buttons_add_dpad), Icons.Outlined.Gamepad, Modifier.weight(1f), on = stick == Stick.DPAD) { onStick(Stick.DPAD) }
-                }
-            }
-            opacity()
-            return@Column
-        }
-
-        Group(stringResource(R.string.buttons_keys)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                (CommonKeys + button.keys.filter { it !in CommonKeys }).forEach { usage ->
-                    KeyCap(keyName(usage), usage in button.keys) { onKey(usage) }
-                }
-                KeyCap(stringResource(R.string.buttons_more_keys), on = false, icon = Icons.Outlined.Keyboard, onClick = onAllKeys)
-            }
-        }
-
-        Group(stringResource(R.string.buttons_controller)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                PadButtons.chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        row.forEach { (bit, name) -> KeyCap(name, button.pad and bit != 0, modifier = Modifier.weight(1f)) { onPad(bit) } }
-                    }
-                }
-            }
-        }
-
-        Group(stringResource(R.string.buttons_mouse)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MousePicker(button.mouse) { part -> onMouse(if (part == button.mouse) null else part) }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        stringResource(
-                            when (button.mouse) {
-                                MouseButton.LEFT -> R.string.buttons_mouse_left
-                                MouseButton.MIDDLE -> R.string.buttons_mouse_middle
-                                MouseButton.RIGHT -> R.string.buttons_mouse_right
-                                else -> R.string.buttons_mouse_none
-                            },
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (button.mouse != null) scheme.primary else scheme.onSurface,
-                    )
-                    Text(stringResource(R.string.buttons_mouse_hint), style = MaterialTheme.typography.bodySmall, color = secondaryText())
-                }
-            }
-        }
-
-        opacity()
-
-        Surface(Modifier.fillMaxWidth(), shape = GroupShape, color = scheme.surfaceContainerHigh) {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = button.showLabel, role = Role.Switch, onValueChange = onShowLabel)
-                    .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(stringResource(R.string.buttons_show_label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = button.showLabel,
-                    onCheckedChange = null,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = 0.8f
-                        scaleY = 0.8f
-                        transformOrigin = TransformOrigin(1f, 0.5f)
-                    },
-                )
+                val stick = button.stick
+                if (stick != null) {
+                    KeyCap(stringResource(R.string.buttons_add_left_stick), stick == Stick.LEFT) { onStick(Stick.LEFT) }
+                    KeyCap(stringResource(R.string.buttons_add_right_stick), stick == Stick.RIGHT) { onStick(Stick.RIGHT) }
+                    KeyCap(stringResource(R.string.buttons_add_dpad), stick == Stick.DPAD) { onStick(Stick.DPAD) }
+                } else {
+                    PadButtons.forEach { (bit, name) -> KeyCap(name, button.pad and bit != 0) { onPad(bit) } }
+                    StripDivider()
+                    (CommonKeys + button.keys.filter { it !in CommonKeys }).forEach { usage -> KeyCap(keyName(usage), usage in button.keys) { onKey(usage) } }
+                    StripDivider()
+                    listOf(
+                        MouseButton.LEFT to R.string.buttons_mouse_left,
+                        MouseButton.MIDDLE to R.string.buttons_mouse_middle,
+                        MouseButton.RIGHT to R.string.buttons_mouse_right,
+                    ).forEach { (part, label) -> KeyCap(stringResource(label), button.mouse == part) { onMouse(if (button.mouse == part) null else part) } }
+                    StripDivider()
+                    KeyCap(stringResource(R.string.buttons_show_label), button.showLabel) { onShowLabel(!button.showLabel) }
+                }
             }
+            if (button.stick == null) RoundIcon(Lucide.Keyboard, stringResource(R.string.buttons_more_keys), onClick = onAllKeys)
+            RoundIcon(Lucide.Droplet, stringResource(R.string.buttons_opacity), active = opacityOpen, onClick = onOpacity)
+            RoundIcon(Lucide.Pencil, stringResource(R.string.buttons_rename), onClick = onRename)
+            RoundIcon(Lucide.Trash2, stringResource(R.string.buttons_delete), tint = DangerInk, onClick = onDelete)
+            RoundIcon(Lucide.X, stringResource(R.string.buttons_close), onClick = onClose)
         }
-
-        Text(
-            stringResource(R.string.buttons_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = secondaryText(),
-            modifier = Modifier.padding(horizontal = 6.dp),
-        )
     }
 }
 
 @Composable
-private fun MousePicker(chosen: MouseButton?, onPick: (MouseButton) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val line = scheme.outline.copy(alpha = 0.6f)
-    fun fill(part: MouseButton) = if (chosen == part) scheme.primary else Color.Transparent
-    Box(
-        Modifier
-            .size(width = MouseWidth, height = MouseHeight)
-            .clip(MouseShape)
-            .background(scheme.surfaceContainerHighest)
-            .border(1.5.dp, line, MouseShape),
-    ) {
-        Row(Modifier.fillMaxWidth().height(MouseHeight * 0.45f)) {
-            Box(Modifier.weight(1f).fillMaxSize().background(fill(MouseButton.LEFT)).clickable(role = Role.RadioButton) { onPick(MouseButton.LEFT) })
-            Box(Modifier.width(1.5.dp).fillMaxSize().background(line))
-            Box(Modifier.weight(1f).fillMaxSize().background(fill(MouseButton.RIGHT)).clickable(role = Role.RadioButton) { onPick(MouseButton.RIGHT) })
-        }
-        Box(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(width = 26.dp, height = 36.dp).clickable(role = Role.RadioButton) { onPick(MouseButton.MIDDLE) }) {
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .size(width = 12.dp, height = 24.dp)
-                    .clip(CircleShape)
-                    .background(if (chosen == MouseButton.MIDDLE) scheme.primary else scheme.surfaceContainerHigh)
-                    .border(1.5.dp, if (chosen == MouseButton.MIDDLE) scheme.onPrimary.copy(alpha = 0.6f) else line, CircleShape),
-            )
-        }
-        Box(Modifier.align(Alignment.TopCenter).padding(top = MouseHeight * 0.45f).fillMaxWidth().height(1.5.dp).background(line))
-    }
+private fun StripDivider() {
+    Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(Zinc800))
 }
 
 // The number keeps a fixed place, so dragging never moves anything beside it.
 @Composable
 private fun PillFader(value: Float, onChange: (Float) -> Unit, onFinished: () -> Unit, modifier: Modifier = Modifier, height: Dp = ControlHeight) {
-    val scheme = MaterialTheme.colorScheme
     val change by rememberUpdatedState(onChange)
     val finish by rememberUpdatedState(onFinished)
     val label = percent(value)
@@ -806,7 +699,7 @@ private fun PillFader(value: Float, onChange: (Float) -> Unit, onFinished: () ->
             .fillMaxWidth()
             .height(height)
             .clip(CircleShape)
-            .background(scheme.surfaceContainerHighest)
+            .background(Zinc800)
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(value, MIN_OPACITY..1f, OPACITY_STEPS)
@@ -834,18 +727,16 @@ private fun PillFader(value: Float, onChange: (Float) -> Unit, onFinished: () ->
     ) {
         val fill = height + (maxWidth - height) * ((value - MIN_OPACITY) / (1f - MIN_OPACITY))
         val numberWidth = 52.dp
-        Box(Modifier.fillMaxHeight().width(fill).clip(CircleShape).background(scheme.primary))
+        Box(Modifier.fillMaxHeight().width(fill).clip(CircleShape).background(Zinc200))
         Icon(
-            Icons.Outlined.Opacity,
+            Lucide.Droplet,
             contentDescription = null,
-            tint = scheme.onPrimary,
+            tint = Zinc950,
             modifier = Modifier.align(Alignment.CenterStart).padding(start = (height - 18.dp) / 2).size(18.dp),
         )
         Text(
             label,
-            color = if (fill >= maxWidth - numberWidth / 2) scheme.onPrimary else scheme.onSurface,
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
+            style = outfit(14, FontWeight.Medium, if (fill >= maxWidth - numberWidth / 2) Zinc950 else Zinc50).copy(fontFeatureSettings = "tnum"),
             textAlign = TextAlign.End,
             modifier = Modifier.align(Alignment.CenterEnd).width(numberWidth).padding(end = 14.dp),
         )
@@ -857,43 +748,30 @@ private fun snapped(value: Float) = ((value * 20).roundToInt() / 20f).coerceIn(M
 private fun percent(value: Float) = "${(value * 100).roundToInt()}%"
 
 @Composable
-private fun Group(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelMedium, color = secondaryText(), modifier = Modifier.padding(horizontal = 6.dp))
-        Surface(Modifier.fillMaxWidth(), shape = GroupShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Box(Modifier.padding(8.dp)) { content() }
-        }
-    }
-}
-
-@Composable
-private fun ChoiceTile(label: String, icon: ImageVector, modifier: Modifier, on: Boolean = false, color: Color? = null, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
+private fun ChoiceTile(label: String, icon: ImageVector, modifier: Modifier, color: Color = Zinc50, onClick: () -> Unit) {
     Column(
         modifier
             .height(58.dp)
             .clip(TileShape)
-            .background(if (on) scheme.primary.copy(alpha = 0.12f) else scheme.surfaceContainerHighest)
-            .then(if (on) Modifier.border(1.5.dp, scheme.primary, TileShape) else Modifier)
+            .background(Zinc800)
             .clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, contentDescription = null, tint = color ?: scheme.primary, modifier = Modifier.size(20.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = color ?: scheme.onSurface, textAlign = TextAlign.Center, maxLines = 1)
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+        Text(label, style = outfit(13, FontWeight.Medium, color), textAlign = TextAlign.Center, maxLines = 1)
     }
 }
 
 @Composable
-private fun BoxScope.ToolbarPanel(atTop: Boolean, content: @Composable ColumnScope.() -> Unit) {
+private fun BoxScope.ToolbarPanel(content: @Composable ColumnScope.() -> Unit) {
     Floating(
         shape = MiniPanelShape,
         modifier = Modifier
-            .align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter)
+            .align(Alignment.BottomEnd)
             .safeDrawingPadding()
-            .padding(vertical = 12.dp + ControlHeight + 16.dp, horizontal = 12.dp)
-            .widthIn(max = MiniPanelWidth)
-            .fillMaxWidth(),
+            .padding(bottom = 12.dp + StripHeight + 8.dp, end = 12.dp)
+            .width(MiniPanelWidth),
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
@@ -901,58 +779,44 @@ private fun BoxScope.ToolbarPanel(atTop: Boolean, content: @Composable ColumnSco
 
 @Composable
 private fun PanelTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+    Text(text, style = outfit(15, FontWeight.SemiBold), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
 }
 
 @Composable
-private fun KeyCap(label: String, on: Boolean, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
+private fun KeyCap(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
         modifier
             .defaultMinSize(minWidth = 36.dp)
             .height(36.dp)
             .clip(KeyShape)
-            .background(if (on) scheme.primary else scheme.surfaceContainerHighest)
+            .background(if (on) Zinc200 else Zinc800)
             .clickable(role = Role.Checkbox, onClick = onClick)
             .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(16.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = when {
-                on -> scheme.onPrimary
-                icon != null -> scheme.primary
-                else -> scheme.onSurface
-            },
-            maxLines = 1,
-        )
+        Text(label, style = outfit(14, FontWeight.Medium, if (on) Zinc950 else Zinc50), maxLines = 1)
     }
 }
 
 @Composable
 private fun LayoutTile(layout: ButtonLayout, on: Boolean, dragging: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
+    val ink = if (on) Zinc950 else Zinc50
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = TileShape,
-        color = if (on) scheme.primary.copy(alpha = 0.12f) else scheme.surfaceContainerHigh,
-        border = if (on) BorderStroke(1.5.dp, scheme.primary) else null,
+        color = if (on) Zinc200 else Zinc800,
         shadowElevation = if (dragging) 8.dp else 0.dp,
         onClick = onClick,
     ) {
         Row(Modifier.heightIn(min = 64.dp).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(layout.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(layout.name, style = outfit(15, FontWeight.Medium, ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     pluralStringResource(R.plurals.buttons_count, layout.buttons.size, layout.buttons.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = secondaryText(),
+                    style = outfit(13, color = if (on) Zinc950.copy(alpha = 0.72f) else TextSecondary),
                 )
             }
-            if (on) Icon(Icons.Outlined.Check, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
+            if (on) Icon(Lucide.Check, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -962,7 +826,7 @@ private fun LayoutTile(layout: ButtonLayout, on: Boolean, dragging: Boolean, mod
 private fun LayoutsSheet(store: ButtonLayouts, onDismiss: () -> Unit, onPick: (Int) -> Unit, onAction: (Naming?) -> Unit) {
     val haptics = LocalHapticFeedback.current
     Sheet(onDismiss) { modal ->
-        SheetTitle(stringResource(R.string.buttons_layouts), subtitle = stringResource(R.string.layout_reorder_hint))
+        SheetHeader(stringResource(R.string.buttons_layouts), stringResource(R.string.layout_reorder_hint))
         val grid = rememberLazyGridState()
         val reorder = rememberReorderableLazyGridState(grid) { from, to ->
             store.move(from.index, to.index)
@@ -990,11 +854,11 @@ private fun LayoutsSheet(store: ButtonLayouts, onDismiss: () -> Unit, onPick: (I
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoiceTile(stringResource(R.string.layout_new), Icons.Outlined.Add, Modifier.weight(1f)) { modal.close { onAction(Naming.NewLayout) } }
-            ChoiceTile(stringResource(R.string.layout_rename), Icons.Outlined.Edit, Modifier.weight(1f)) { modal.close { onAction(Naming.RenameLayout) } }
-            ChoiceTile(stringResource(R.string.layout_duplicate), Icons.Outlined.ContentCopy, Modifier.weight(1f)) { modal.close { onAction(Naming.DuplicateLayout) } }
+            ChoiceTile(stringResource(R.string.layout_new), Lucide.Plus, Modifier.weight(1f)) { modal.close { onAction(Naming.NewLayout) } }
+            ChoiceTile(stringResource(R.string.layout_rename), Lucide.Pencil, Modifier.weight(1f)) { modal.close { onAction(Naming.RenameLayout) } }
+            ChoiceTile(stringResource(R.string.layout_duplicate), Lucide.Copy, Modifier.weight(1f)) { modal.close { onAction(Naming.DuplicateLayout) } }
             if (store.layouts.size > 1) {
-                ChoiceTile(stringResource(R.string.layout_delete), Icons.Outlined.DeleteOutline, Modifier.weight(1f), color = MaterialTheme.colorScheme.error) {
+                ChoiceTile(stringResource(R.string.layout_delete), Lucide.Trash2, Modifier.weight(1f), color = DangerInk) {
                     modal.close { onAction(null) }
                 }
             }
