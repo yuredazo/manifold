@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -16,13 +15,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.mkzk.manifold.hub.network.RemoteAction
+import dev.mkzk.manifold.hub.ui.Zinc200
+import dev.mkzk.manifold.hub.ui.Zinc50
 import kotlin.math.atan2
 
 private const val W = 0x1A
@@ -63,7 +63,6 @@ internal fun DirectionPad(send: (RemoteAction) -> Unit, modifier: Modifier = Mod
     var origin by remember { mutableStateOf<Offset?>(null) }
     var thumb by remember { mutableStateOf(Offset.Zero) }
     val radius = with(LocalDensity.current) { PadRadius.toPx() }
-    val accent = MaterialTheme.colorScheme.primary
     fun point(to: Int?) {
         if (to == slice) return
         val before = keysOf(slice)
@@ -95,13 +94,13 @@ internal fun DirectionPad(send: (RemoteAction) -> Unit, modifier: Modifier = Mod
     ) {
         val center = origin ?: return@Box
         Canvas(Modifier.fillMaxSize()) {
-            drawCircle(Color.Black.copy(alpha = 0.12f), radius, center)
-            drawCircle(Color.White.copy(alpha = 0.18f), radius, center, style = Stroke(RingWidth.toPx()))
+            drawCircle(DiscFill, radius, center)
+            drawCircle(DiscEdge, radius, center, style = Stroke(RingWidth.toPx()))
             slice?.let {
                 // Canvas angles run clockwise from the right, the slices anticlockwise.
                 val inset = ArcWidth.toPx() / 2
                 drawArc(
-                    color = accent.copy(alpha = 0.85f),
+                    color = Zinc200,
                     startAngle = -it * 45f - ARC_DEGREES / 2,
                     sweepAngle = ARC_DEGREES,
                     useCenter = false,
@@ -112,7 +111,7 @@ internal fun DirectionPad(send: (RemoteAction) -> Unit, modifier: Modifier = Mod
             }
             val reach = thumb - center
             val clamped = if (reach.getDistance() > radius) reach * (radius / reach.getDistance()) else reach
-            drawCircle(Color.White.copy(alpha = 0.3f), ThumbRadius.toPx(), center + clamped)
+            drawCircle(Zinc50.copy(alpha = 0.55f), ThumbRadius.toPx(), center + clamped)
         }
     }
 }

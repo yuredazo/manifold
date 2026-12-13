@@ -101,7 +101,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Gamepad2
 import com.composables.icons.lucide.Keyboard
-import com.composables.icons.lucide.LayoutDashboard
+import com.composables.icons.lucide.LayoutGrid
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Maximize
 import com.composables.icons.lucide.Minimize
@@ -332,7 +332,7 @@ internal fun FeedPreview(
                 val tools = buildList {
                     if (game) {
                         add(
-                            RailItem(Lucide.LayoutDashboard, stringResource(R.string.buttons_edit), active = false) {
+                            RailItem(Lucide.LayoutGrid, stringResource(R.string.buttons_edit), active = false) {
                                 typing = false
                                 editingButtons = true
                             },

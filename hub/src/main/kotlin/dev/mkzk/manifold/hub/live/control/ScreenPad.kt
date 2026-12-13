@@ -9,11 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -24,9 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,6 +28,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.ChevronUp
+import com.composables.icons.lucide.Lucide
+import dev.mkzk.manifold.hub.ui.Zinc200
+import dev.mkzk.manifold.hub.ui.Zinc50
+import dev.mkzk.manifold.hub.ui.Zinc900
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.roundToInt
@@ -156,37 +158,37 @@ internal fun PlayStick(button: GameButton, opacity: Float, width: Dp, height: Dp
     )
 }
 
+internal val DiscFill = Zinc900.copy(alpha = 0.7f)
+internal val DiscEdge = Zinc50.copy(alpha = 0.1f)
+
 @Composable
 internal fun StickFace(button: GameButton, tilt: Offset, active: Boolean, directions: Int, modifier: Modifier, border: BorderStroke? = null) {
-    val scheme = MaterialTheme.colorScheme
     val size = button.diameter.dp
     Box(
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.25f))
-            .border(border ?: BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape),
+            .background(DiscFill)
+            .border(border ?: BorderStroke(1.dp, DiscEdge), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (button.stick == Stick.DPAD) {
             val arrow = size * 0.3f
-            fun tint(bit: Int) = if (directions and bit != 0) scheme.primary else Color.White.copy(alpha = 0.7f)
-            Icon(Icons.Rounded.KeyboardArrowUp, null, tint = tint(PAD_UP), modifier = Modifier.align(Alignment.TopCenter).size(arrow))
-            Icon(Icons.Rounded.KeyboardArrowDown, null, tint = tint(PAD_DOWN), modifier = Modifier.align(Alignment.BottomCenter).size(arrow))
-            Icon(Icons.Rounded.KeyboardArrowUp, null, tint = tint(PAD_LEFT), modifier = Modifier.align(Alignment.CenterStart).size(arrow).rotate(-90f))
-            Icon(Icons.Rounded.KeyboardArrowUp, null, tint = tint(PAD_RIGHT), modifier = Modifier.align(Alignment.CenterEnd).size(arrow).rotate(90f))
-            Box(Modifier.size(size * 0.12f).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
+            fun tint(bit: Int) = if (directions and bit != 0) Zinc50 else Zinc50.copy(alpha = 0.55f)
+            Icon(Lucide.ChevronUp, null, tint = tint(PAD_UP), modifier = Modifier.align(Alignment.TopCenter).size(arrow))
+            Icon(Lucide.ChevronDown, null, tint = tint(PAD_DOWN), modifier = Modifier.align(Alignment.BottomCenter).size(arrow))
+            Icon(Lucide.ChevronLeft, null, tint = tint(PAD_LEFT), modifier = Modifier.align(Alignment.CenterStart).size(arrow))
+            Icon(Lucide.ChevronRight, null, tint = tint(PAD_RIGHT), modifier = Modifier.align(Alignment.CenterEnd).size(arrow))
         } else {
             val knob = size * KNOB_SHARE
             val travel = (size - knob) / 2
-            Box(Modifier.size(size * 0.66f).border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape))
+            Box(Modifier.size(size * 0.66f).border(1.dp, DiscEdge, CircleShape))
             Box(
                 Modifier
                     .offset { IntOffset((tilt.x * travel.toPx()).roundToInt(), (tilt.y * travel.toPx()).roundToInt()) }
                     .size(knob)
                     .clip(CircleShape)
-                    .background(if (active) scheme.primary.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.3f))
-                    .border(1.dp, Color.White.copy(alpha = if (active) 0f else 0.35f), CircleShape),
+                    .background(if (active) Zinc200 else Zinc50.copy(alpha = 0.55f)),
             )
         }
     }

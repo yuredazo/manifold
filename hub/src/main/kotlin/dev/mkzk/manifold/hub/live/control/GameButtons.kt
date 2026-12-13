@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.mkzk.manifold.hub.network.RemoteAction
 import dev.mkzk.manifold.hub.network.protocol.MouseButton
+import dev.mkzk.manifold.hub.ui.Outfit
+import dev.mkzk.manifold.hub.ui.Zinc200
+import dev.mkzk.manifold.hub.ui.Zinc50
+import dev.mkzk.manifold.hub.ui.Zinc950
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONException
@@ -246,6 +249,7 @@ internal fun ButtonFace(button: GameButton, modifier: Modifier, fill: Color, bor
             overflow = TextOverflow.Ellipsis,
             // Without the font's own padding and with the line trimmed to the glyphs, a short label sits in the true centre.
             style = TextStyle(
+                fontFamily = Outfit,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
             ),
@@ -326,12 +330,12 @@ private fun PlayButton(button: GameButton, opacity: Float, width: Dp, height: Dp
                     press(false)
                 }
             },
-        fill = if (down) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.25f),
-        border = BorderStroke(1.dp, if (down) Color.Transparent else Color.White.copy(alpha = 0.22f)),
+        fill = if (down) Zinc200 else DiscFill,
+        border = BorderStroke(1.dp, if (down) Color.Transparent else DiscEdge),
         text = when {
             !button.showLabel -> null
-            down -> MaterialTheme.colorScheme.onPrimary
-            else -> Color.White.copy(alpha = 0.85f)
+            down -> Zinc950
+            else -> Zinc50
         },
     )
 }
