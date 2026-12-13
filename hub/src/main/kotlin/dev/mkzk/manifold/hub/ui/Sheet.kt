@@ -160,6 +160,7 @@ internal fun ChoiceModal(
     actions: List<ModalAction>,
     onDismiss: () -> Unit,
     dismissible: Boolean = true,
+    icon: (@Composable () -> Unit)? = null,
     body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     BottomModal(onDismiss, dismissible) { modal ->
@@ -168,6 +169,7 @@ internal fun ChoiceModal(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (icon != null) Box(Modifier.padding(bottom = 8.dp)) { icon() }
             Text(title, style = outfit(18, FontWeight.SemiBold, balanced = true), textAlign = TextAlign.Center)
             if (message != null) Text(message, style = outfit(13, color = TextSecondary, balanced = true), textAlign = TextAlign.Center)
         }

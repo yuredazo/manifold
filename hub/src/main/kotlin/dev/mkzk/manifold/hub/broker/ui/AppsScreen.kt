@@ -1,76 +1,94 @@
 package dev.mkzk.manifold.hub.broker.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.QuestionMark
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
+import com.composables.icons.lucide.Ban
+import com.composables.icons.lucide.Box
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.CircleQuestionMark
+import com.composables.icons.lucide.Lucide
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.broker.Access
 import dev.mkzk.manifold.hub.broker.AppRow
 import dev.mkzk.manifold.hub.broker.PendingRow
 import dev.mkzk.manifold.hub.broker.Registry
+import dev.mkzk.manifold.hub.ui.DangerInk
 import dev.mkzk.manifold.hub.ui.EmptyNotice
-import dev.mkzk.manifold.hub.ui.IconBadge
+import dev.mkzk.manifold.hub.ui.Gutter
 import dev.mkzk.manifold.hub.ui.ListRow
 import dev.mkzk.manifold.hub.ui.Panel
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
 import dev.mkzk.manifold.hub.ui.SheetListRow
-import dev.mkzk.manifold.hub.ui.SheetTitle
 import dev.mkzk.manifold.hub.ui.SquareIcon
+import dev.mkzk.manifold.hub.ui.TextSecondary
+import dev.mkzk.manifold.hub.ui.Zinc800
+import dev.mkzk.manifold.hub.ui.outfit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
-internal fun AppsScreen(registry: Registry, apps: List<AppRow>, pending: List<PendingRow>, modifier: Modifier = Modifier) {
+internal fun AppsScreen(registry: Registry, apps: List<AppRow>, pending: List<PendingRow>, contentPadding: PaddingValues) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    // An app waiting for an answer is in the request modal, so it is not listed twice.
     val asking = pending.map { it.packageName }.toSet()
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (apps.isEmpty() && pending.isEmpty()) {
-            item {
-                EmptyNotice(Icons.Outlined.Extension, stringResource(R.string.apps_empty_title), stringResource(R.string.apps_empty_body), Modifier.fillParentMaxSize())
-            }
+    val groups = listOf(R.string.access_allowed to Access.ALLOWED, R.string.menu_ask to Access.ASK, R.string.access_blocked to Access.BLOCKED)
+        .map { (title, access) -> title to apps.filter { it.access == access && it.packageName !in asking } }
+        .filter { it.second.isNotEmpty() }
+    if (groups.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
+            EmptyNotice(Lucide.Box, stringResource(R.string.apps_empty_title), stringResource(R.string.apps_empty_body))
         }
-        if (pending.isNotEmpty()) {
-            item {
-                Panel(title = stringResource(R.string.apps_needs_answer), meta = pending.size.toString()) {
-                    pending.forEachIndexed { index, request ->
-                        PendingItem(request, registry)
-                    }
-                }
-            }
-        }
-        for ((title, access) in listOf(R.string.access_allowed to Access.ALLOWED, R.string.menu_ask to Access.ASK, R.string.access_blocked to Access.BLOCKED)) {
-            val group = apps.filter { it.access == access && it.packageName !in asking }
-            if (group.isEmpty()) continue
-            item(key = "apps-$access") {
-                Panel(title = stringResource(title), meta = group.size.toString()) {
-                    group.forEachIndexed { index, app ->
-                        AppItem(app, onClick = { chosen = app.packageName })
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Gutter,
+                end = Gutter,
+                top = contentPadding.calculateTopPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            groups.forEach { (title, group) ->
+                item(key = "apps-$title") {
+                    Panel(title = stringResource(title)) {
+                        group.forEach { app -> AppItem(app, onClick = { chosen = app.packageName }) }
                     }
                 }
             }
@@ -82,32 +100,42 @@ internal fun AppsScreen(registry: Registry, apps: List<AppRow>, pending: List<Pe
 }
 
 @Composable
-private fun PendingItem(request: PendingRow, registry: Registry) {
-    ListRow(
-        title = request.app,
-        subtitle = stringResource(R.string.pending_wants, request.feeds.joinToString(", ")),
-        leading = { IconBadge(Icons.Outlined.Extension) },
-        below = {
-            if (request.certificateChanged) {
-                Text(stringResource(R.string.cert_changed_pending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            AnswerButtons(request.packageName, registry, Modifier.padding(top = 8.dp))
-        },
-    )
+internal fun AppIcon(packageName: String, size: Dp) {
+    val context = LocalContext.current
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    val icon by produceState<ImageBitmap?>(null, packageName, px) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(px, px).asImageBitmap() }.getOrNull()
+        }
+    }
+    val shape = RoundedCornerShape(size / 4)
+    val bitmap = icon
+    if (bitmap != null) {
+        Image(bitmap, contentDescription = null, modifier = Modifier.size(size).clip(shape))
+    } else {
+        Box(Modifier.size(size).background(Zinc800, shape), contentAlignment = Alignment.Center) {
+            Icon(Lucide.Box, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(size / 2))
+        }
+    }
 }
 
 @Composable
 private fun AppItem(app: AppRow, onClick: () -> Unit) {
     ListRow(
         title = app.app,
-        subtitle = if (app.connected) "${app.packageName} · ${stringResource(R.string.app_connected)}" else app.packageName,
+        titleMaxLines = 1,
+        subtitle = when {
+            app.access == Access.BLOCKED -> stringResource(R.string.apps_no_feeds)
+            app.connected -> stringResource(R.string.app_connected)
+            else -> app.packageName
+        },
         subtitleMaxLines = 1,
-        leading = { IconBadge(Icons.Outlined.Extension, active = app.access == Access.ALLOWED) },
-        trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        leading = { AppIcon(app.packageName, 40.dp) },
+        trailing = { Icon(Lucide.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp)) },
         onClick = onClick,
         below = {
             if (app.certificateChanged) {
-                Text(stringResource(R.string.cert_changed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.cert_changed), style = outfit(13, color = DangerInk), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
     )
@@ -116,28 +144,31 @@ private fun AppItem(app: AppRow, onClick: () -> Unit) {
 private class AccessLook(val icon: ImageVector, val hint: Int, val menu: Int)
 
 private fun look(access: Access) = when (access) {
-    Access.ALLOWED -> AccessLook(Icons.Filled.Check, R.string.menu_allow_hint, R.string.menu_allow)
-    Access.ASK -> AccessLook(Icons.Outlined.QuestionMark, R.string.menu_ask_hint, R.string.menu_ask)
-    Access.BLOCKED -> AccessLook(Icons.Outlined.Block, R.string.menu_block_hint, R.string.menu_block)
+    Access.ALLOWED -> AccessLook(Lucide.Check, R.string.menu_allow_hint, R.string.menu_allow)
+    Access.ASK -> AccessLook(Lucide.CircleQuestionMark, R.string.menu_ask_hint, R.string.menu_ask)
+    Access.BLOCKED -> AccessLook(Lucide.Ban, R.string.menu_block_hint, R.string.menu_block)
 }
 
 @Composable
 private fun AccessSheet(app: AppRow, onPick: (Access) -> Unit, onDismiss: () -> Unit) {
     Sheet(onDismiss) { modal ->
-        SheetTitle(app.app, subtitle = app.packageName)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(app.packageName, 48.dp)
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(app.app, style = outfit(18, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(app.packageName, style = outfit(13, color = TextSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         SheetList {
-            listOf(Access.ALLOWED, Access.ASK, Access.BLOCKED).forEachIndexed { index, option ->
+            listOf(Access.ALLOWED, Access.ASK, Access.BLOCKED).forEach { option ->
                 val shown = look(option)
                 val picked = app.access == option
-                val danger = option == Access.BLOCKED
                 SheetListRow(
                     title = stringResource(shown.menu),
                     subtitle = stringResource(shown.hint),
-                    titleColor = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified,
                     selected = picked,
                     role = Role.RadioButton,
-                    leading = { SquareIcon(shown.icon, active = picked && !danger, tint = MaterialTheme.colorScheme.error.takeIf { danger && picked }) },
-                    trailing = { RadioButton(selected = picked, onClick = null) },
+                    leading = { SquareIcon(shown.icon, active = picked) },
                     onClick = { modal.close { onPick(option); onDismiss() } },
                 )
             }

@@ -35,7 +35,6 @@ import dev.mkzk.manifold.hub.broker.Registry
 import dev.mkzk.manifold.hub.broker.SenderRow
 import dev.mkzk.manifold.hub.broker.Snapshot
 import dev.mkzk.manifold.hub.broker.SubscriptionRow
-import dev.mkzk.manifold.hub.broker.ui.PendingBanner
 import dev.mkzk.manifold.hub.network.CopiedText
 import dev.mkzk.manifold.hub.network.PadRumble
 import dev.mkzk.manifold.hub.network.REMOTE_PREFIX
@@ -121,7 +120,6 @@ internal fun LiveScreen(
         if (!notificationsOn) {
             item(key = "notifications") { NotificationsOff(openNotificationSettings) }
         }
-        items(snapshot.pending, key = { "pending-${it.packageName}" }) { PendingBanner(it, registry) }
         item(key = "source-local") {
             Panel(title = stringResource(R.string.devices_this_phone)) {
                 thisPhone()

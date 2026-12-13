@@ -21,6 +21,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.mkzk.manifold.Manifold
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.broker.ui.AppsScreen
+import dev.mkzk.manifold.hub.broker.ui.RequestModal
 import dev.mkzk.manifold.hub.camera.CameraShareRow
 import dev.mkzk.manifold.hub.live.LiveScreen
 import dev.mkzk.manifold.hub.live.PreviewStats
@@ -114,7 +116,7 @@ internal fun HubShell(
                                     ScreenShareRow(graph.screenShare, watchersOf, startScreenShare)
                                     CameraShareRow(graph.cameraShare, watchersOf, startCameraShare)
                                 }
-                                Tab.Apps -> AppsScreen(graph.registry, snapshot.apps, snapshot.pending, Modifier.padding(belowBar))
+                                Tab.Apps -> AppsScreen(graph.registry, snapshot.apps, snapshot.pending, belowBar)
                                 Tab.Devices -> DevicesScreen(network, graph.streamPreference, networkState, devices, Modifier.padding(belowBar))
                             }
                         }
@@ -128,4 +130,5 @@ internal fun HubShell(
             }
         }
     }
+    snapshot.pending.firstOrNull()?.let { request -> key(request.packageName) { RequestModal(request, graph.registry) } }
 }

@@ -143,8 +143,8 @@
     <string name="notifications_off">Notifications are off. You won’t see watch requests.</string>
     <string name="notifications_turn_on">Turn on</string>
 
-    <string name="pending_wants">Wants to watch %1$s</string>
     <string name="cert_changed_pending">This app’s signature changed since you last decided.</string>
+    <string name="request_title">Let %1$s watch your feeds?</string>
     <string name="action_allow">Allow</string>
     <string name="action_block">Block</string>
 
@@ -225,7 +225,6 @@
     <string name="watch_short_pending">pending</string>
     <string name="watch_short_blocked">blocked</string>
 
-    <string name="apps_needs_answer">Needs your answer</string>
     <string name="apps_empty_title">No apps yet</string>
     <string name="apps_empty_body">Apps that ask to watch a feed show up here.</string>
     <string name="access_allowed">Allowed</string>
@@ -236,7 +235,8 @@
     <string name="menu_ask_hint">Waits until you allow or block it.</string>
     <string name="menu_block">Block</string>
     <string name="menu_block_hint">Gets no feeds, not even their names.</string>
-    <string name="app_connected">connected</string>
+    <string name="app_connected">Connected</string>
+    <string name="apps_no_feeds">Gets no feeds</string>
     <string name="cert_changed">Signing certificate changed</string>
 
     <string name="about_source">Source code</string>
