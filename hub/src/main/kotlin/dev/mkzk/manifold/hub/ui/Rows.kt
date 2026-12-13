@@ -1,7 +1,6 @@
 package dev.mkzk.manifold.hub.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,14 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -28,16 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-private val ControlShape = RoundedCornerShape(8.dp)
+private val ControlShape = RoundedCornerShape(6.dp)
 
 @Composable
 internal fun secondaryText() = TextSecondary
@@ -144,25 +138,34 @@ internal fun SwitchRow(
 }
 
 @Composable
-internal fun LiveShareButton(icon: ImageVector, watchers: Int, label: String, open: () -> Unit) {
-    // As wide as the icon button it replaces, so starting a share moves nothing in the bar.
+internal fun SmallButton(label: String, kind: ButtonKind = ButtonKind.Quiet, onClick: () -> Unit) {
+    val (fill, ink) = when (kind) {
+        ButtonKind.Main -> Zinc50 to Zinc950
+        ButtonKind.Quiet -> Zinc800 to Zinc50
+        ButtonKind.Danger -> DangerTile to DangerInk
+    }
     Box(
         Modifier
             .minimumInteractiveComponentSize()
-            .clearAndSetSemantics {
-                contentDescription = label
-                role = Role.Button
-                onClick { open(); true }
-            },
+            .height(36.dp)
+            .clip(ControlShape)
+            .background(fill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        BadgedBox(badge = { if (watchers > 0) Badge { Text(watchers.toString()) } }) {
-            Box(
-                Modifier.size(40.dp).clip(ControlShape).border(1.dp, DangerInk.copy(alpha = 0.6f), ControlShape).clickable(onClick = open),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = DangerInk, modifier = Modifier.size(20.dp))
-            }
-        }
+        Text(label, style = outfit(14, FontWeight.Medium, ink), maxLines = 1)
     }
+}
+
+@Composable
+internal fun ShareRow(icon: ImageVector, title: String, status: String, sharing: Boolean, action: String, onAction: () -> Unit, onOpen: () -> Unit) {
+    ListRow(
+        title = title,
+        subtitle = status,
+        subtitleMaxLines = 1,
+        leading = { IconBadge(icon, active = sharing) },
+        trailing = { SmallButton(action, if (sharing) ButtonKind.Danger else ButtonKind.Quiet, onAction) },
+        onClick = onOpen,
+    )
 }

@@ -1,11 +1,6 @@
 package dev.mkzk.manifold.hub.screen
 
 import android.widget.Toast
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ScreenShare
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,11 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.ScreenShare
 import dev.mkzk.manifold.hub.R
-import dev.mkzk.manifold.hub.ui.LiveShareButton
+import dev.mkzk.manifold.hub.ui.ShareRow
 
 @Composable
-internal fun ScreenShareAction(screenShare: ScreenShare, watchersOf: (feed: String?) -> Int, start: (withSound: Boolean) -> Unit) {
+internal fun ScreenShareRow(screenShare: ScreenShare, watchersOf: (feed: String?) -> Int, start: (withSound: Boolean) -> Unit) {
     val state by screenShare.state.collectAsStateWithLifecycle()
     val watchers = watchersOf(state.feed)
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -32,14 +29,19 @@ internal fun ScreenShareAction(screenShare: ScreenShare, watchersOf: (feed: Stri
         }
     }
 
-    if (state.sharing) {
-        val label = if (watchers > 0) stringResource(R.string.screen_live, watchers) else stringResource(R.string.screen_live_idle)
-        LiveShareButton(Icons.AutoMirrored.Outlined.ScreenShare, watchers, label) { sheetOpen = true }
-    } else {
-        IconButton(onClick = { sheetOpen = true }) {
-            Icon(Icons.AutoMirrored.Outlined.ScreenShare, stringResource(R.string.screen_share), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    ShareRow(
+        icon = Lucide.ScreenShare,
+        title = stringResource(R.string.screen_row),
+        status = when {
+            !state.sharing -> stringResource(R.string.share_not_shared)
+            watchers > 0 -> stringResource(R.string.screen_watching, watchers)
+            else -> stringResource(R.string.screen_nobody_watching)
+        },
+        sharing = state.sharing,
+        action = stringResource(if (state.sharing) R.string.screen_stop else R.string.share_action),
+        onAction = { if (state.sharing) screenShare.stop() else sheetOpen = true },
+        onOpen = { sheetOpen = true },
+    )
 
     if (sheetOpen) {
         ScreenShareSheet(

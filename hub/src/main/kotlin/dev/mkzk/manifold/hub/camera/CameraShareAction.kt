@@ -9,11 +9,9 @@ import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.ScreenLockRotation
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,9 +25,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composables.icons.lucide.Camera
+import com.composables.icons.lucide.Lucide
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.ui.ButtonKind
-import dev.mkzk.manifold.hub.ui.LiveShareButton
+import dev.mkzk.manifold.hub.ui.ShareRow
 import dev.mkzk.manifold.hub.ui.ModalButton
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
@@ -38,7 +38,7 @@ import dev.mkzk.manifold.hub.ui.SheetTitle
 import dev.mkzk.manifold.hub.ui.SquareIcon
 
 @Composable
-internal fun CameraShareAction(cameraShare: CameraShare, watchersOf: (feed: String?) -> Int, start: () -> Unit) {
+internal fun CameraShareRow(cameraShare: CameraShare, watchersOf: (feed: String?) -> Int, start: () -> Unit) {
     val state by cameraShare.state.collectAsStateWithLifecycle()
     val watchers = watchersOf(state.feed)
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -51,14 +51,19 @@ internal fun CameraShareAction(cameraShare: CameraShare, watchersOf: (feed: Stri
         }
     }
 
-    if (state.sharing) {
-        val label = if (watchers > 0) stringResource(R.string.camera_live, watchers) else stringResource(R.string.camera_live_idle)
-        LiveShareButton(Icons.Outlined.Videocam, watchers, label) { sheetOpen = true }
-    } else {
-        IconButton(onClick = { sheetOpen = true }) {
-            Icon(Icons.Outlined.Videocam, stringResource(R.string.camera_share), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    ShareRow(
+        icon = Lucide.Camera,
+        title = stringResource(R.string.camera_row),
+        status = when {
+            !state.sharing -> stringResource(R.string.share_not_shared)
+            watchers > 0 -> stringResource(R.string.camera_watching, watchers)
+            else -> stringResource(R.string.camera_nobody_watching)
+        },
+        sharing = state.sharing,
+        action = stringResource(if (state.sharing) R.string.camera_stop else R.string.share_action),
+        onAction = { if (state.sharing) cameraShare.stop() else sheetOpen = true },
+        onOpen = { sheetOpen = true },
+    )
 
     if (!sheetOpen) return
     val canFlip = remember { cameraShare.canFlip }

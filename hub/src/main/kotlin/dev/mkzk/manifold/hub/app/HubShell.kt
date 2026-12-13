@@ -7,16 +7,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,34 +26,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.mkzk.manifold.Manifold
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.broker.ui.AppsScreen
-import dev.mkzk.manifold.hub.camera.CameraShareAction
+import dev.mkzk.manifold.hub.camera.CameraShareRow
 import dev.mkzk.manifold.hub.live.LiveScreen
 import dev.mkzk.manifold.hub.live.PreviewStats
 import dev.mkzk.manifold.hub.live.SourceStatus
 import dev.mkzk.manifold.hub.network.REMOTE_PREFIX
 import dev.mkzk.manifold.hub.network.ui.DevicesScreen
-import dev.mkzk.manifold.hub.screen.ScreenShareAction
+import dev.mkzk.manifold.hub.screen.ScreenShareRow
 import dev.mkzk.manifold.hub.settings.AcknowledgementsPage
-import dev.mkzk.manifold.hub.settings.SettingsScreen
+import dev.mkzk.manifold.hub.settings.SettingsPage
+import dev.mkzk.manifold.hub.ui.Gutter
+import dev.mkzk.manifold.hub.ui.Zinc50
+import dev.mkzk.manifold.hub.ui.Zinc950
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private const val PAGE_FADE_MS = 180
+private val TabBarGap = 12.dp
 
-private enum class Tab(val title: Int, val icon: ImageVector) {
-    Live(R.string.tab_live, Icons.Outlined.LiveTv),
-    Apps(R.string.tab_apps, Icons.Outlined.Apps),
-    Devices(R.string.tab_devices, Icons.Outlined.Devices),
-    Settings(R.string.tab_settings, Icons.Outlined.Tune),
-}
+private enum class Tab(val title: Int) { Live(R.string.tab_live), Apps(R.string.tab_apps), Devices(R.string.tab_devices) }
+
+// In order of depth, so the slide direction follows from the order.
+private enum class Page { Main, Settings, Acknowledgements }
 
 @Composable
 internal fun HubShell(
@@ -76,49 +81,49 @@ internal fun HubShell(
     }
     val pager = rememberPagerState { Tab.entries.size }
     val scope = rememberCoroutineScope()
-    var acknowledgements by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(Page.Main) }
     val titles = Tab.entries.map { stringResource(it.title) }
+    val ownPackage = LocalContext.current.packageName
+    val watchersOf = { feed: String? -> snapshot.senders.firstOrNull { it.packageName == ownPackage && it.name == feed }?.watchers ?: 0 }
 
     AnimatedContent(
-        acknowledgements,
+        page,
         transitionSpec = {
-            if (targetState) {
+            if (targetState > initialState) {
                 (slideInHorizontally(pillSpring()) { it / 4 } + fadeIn(tween(PAGE_FADE_MS))) togetherWith (slideOutHorizontally(pillSpring()) { -it / 8 } + fadeOut(tween(PAGE_FADE_MS)))
             } else {
                 (slideInHorizontally(pillSpring()) { -it / 8 } + fadeIn(tween(PAGE_FADE_MS))) togetherWith (slideOutHorizontally(pillSpring()) { it / 4 } + fadeOut(tween(PAGE_FADE_MS)))
             }
         },
         label = "page",
-    ) { showingAcknowledgements ->
-        if (showingAcknowledgements) {
-            AcknowledgementsPage(onBack = { acknowledgements = false })
-            return@AnimatedContent
-        }
-        Scaffold(
-            topBar = {
-                val ownPackage = LocalContext.current.packageName
-                val watchersOf = { feed: String? -> snapshot.senders.firstOrNull { it.packageName == ownPackage && it.name == feed }?.watchers ?: 0 }
-                TopBar(titles, pager) {
-                    CameraShareAction(graph.cameraShare, watchersOf, startCameraShare)
-                    ScreenShareAction(graph.screenShare, watchersOf, startScreenShare)
-                }
-            },
-            bottomBar = {
-                BottomBar(
-                    Tab.entries.mapIndexed { index, tab -> NavItem(tab.icon, titles[index], if (tab == Tab.Live) snapshot.pending.size else 0) },
-                    pager,
-                ) { index -> scope.launch { pager.animateScrollToPage(index, animationSpec = pillSpring()) } }
-            },
-        ) { padding ->
-            HorizontalPager(pager, Modifier.padding(padding).fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { page ->
-                when (Tab.entries[page]) {
-                    Tab.Live -> LiveScreen(
-                        graph.registry, snapshot, networkState.feedTitles, previewStats, sources, networkState.controllable, networkState.captured, graph.network::sendInput, graph.network.rumbles, graph.network.clipboard,
-                        notificationsOn, openNotificationSettings, Modifier,
-                    )
-                    Tab.Apps -> AppsScreen(graph.registry, snapshot.apps, snapshot.pending, Modifier)
-                    Tab.Devices -> DevicesScreen(network, graph.streamPreference, networkState, devices, Modifier)
-                    Tab.Settings -> SettingsScreen(notificationsOn, openNotificationSettings, openAcknowledgements = { acknowledgements = true }, Modifier)
+    ) { shown ->
+        when (shown) {
+            Page.Settings -> SettingsPage(notificationsOn, openNotificationSettings, openAcknowledgements = { page = Page.Acknowledgements }, onBack = { page = Page.Main })
+            Page.Acknowledgements -> AcknowledgementsPage(onBack = { page = Page.Settings })
+            Page.Main -> Surface(Modifier.fillMaxSize(), color = Zinc950, contentColor = Zinc50) {
+                Column {
+                    TopBar(titles, pager, onSettings = { page = Page.Settings })
+                    Box(Modifier.weight(1f)) {
+                        val belowBar = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + TabBarHeight + TabBarGap)
+                        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { index ->
+                            when (Tab.entries[index]) {
+                                Tab.Live -> LiveScreen(
+                                    graph.registry, snapshot, networkState.feedTitles, previewStats, sources, networkState.controllable, networkState.captured, graph.network::sendInput, graph.network.rumbles, graph.network.clipboard,
+                                    notificationsOn, openNotificationSettings, belowBar,
+                                ) {
+                                    ScreenShareRow(graph.screenShare, watchersOf, startScreenShare)
+                                    CameraShareRow(graph.cameraShare, watchersOf, startCameraShare)
+                                }
+                                Tab.Apps -> AppsScreen(graph.registry, snapshot.apps, snapshot.pending, Modifier.padding(belowBar))
+                                Tab.Devices -> DevicesScreen(network, graph.streamPreference, networkState, devices, Modifier.padding(belowBar))
+                            }
+                        }
+                        TabBar(
+                            titles,
+                            pager,
+                            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = Gutter, end = Gutter, bottom = TabBarGap),
+                        ) { index -> scope.launch { pager.animateScrollToPage(index, animationSpec = pillSpring()) } }
+                    }
                 }
             }
         }

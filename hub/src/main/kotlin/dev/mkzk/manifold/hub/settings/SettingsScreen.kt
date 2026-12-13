@@ -1,12 +1,6 @@
 package dev.mkzk.manifold.hub.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.BugReport
@@ -27,19 +21,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.mkzk.manifold.hub.R
+import dev.mkzk.manifold.hub.ui.BackPage
 import dev.mkzk.manifold.hub.ui.PageCard
 import dev.mkzk.manifold.hub.ui.PageDivider
 import dev.mkzk.manifold.hub.ui.PageRow
-import dev.mkzk.manifold.hub.ui.PageSwitch
 import dev.mkzk.manifold.hub.ui.secondaryText
 
 private const val REPO = "https://github.com/yuredazo/manifold"
 
 @Composable
-internal fun SettingsScreen(notificationsOn: Boolean, openNotificationSettings: () -> Unit, openAcknowledgements: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SettingsPage(notificationsOn: Boolean, openNotificationSettings: () -> Unit, openAcknowledgements: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val open = { url: String -> runCatching { uri.openUri(url) } }
@@ -48,10 +40,7 @@ internal fun SettingsScreen(notificationsOn: Boolean, openNotificationSettings: 
     }
     var aboutSheet by rememberSaveable { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
+    BackPage(stringResource(R.string.tab_settings), onBack) {
         ManifoldTile(version, onOpen = { aboutSheet = true })
         PageCard {
             PageRow(
