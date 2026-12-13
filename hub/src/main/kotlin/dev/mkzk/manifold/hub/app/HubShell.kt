@@ -118,7 +118,7 @@ internal fun HubShell(
                     )
                     Tab.Apps -> AppsScreen(graph.registry, snapshot.apps, snapshot.pending, Modifier)
                     Tab.Devices -> DevicesScreen(network, graph.streamPreference, networkState, devices, Modifier)
-                    Tab.Settings -> SettingsScreen(graph.theme, notificationsOn, openNotificationSettings, openAcknowledgements = { acknowledgements = true }, Modifier)
+                    Tab.Settings -> SettingsScreen(notificationsOn, openNotificationSettings, openAcknowledgements = { acknowledgements = true }, Modifier)
                 }
             }
         }

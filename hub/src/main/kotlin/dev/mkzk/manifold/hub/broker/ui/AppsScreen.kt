@@ -35,10 +35,8 @@ import dev.mkzk.manifold.hub.ui.EmptyNotice
 import dev.mkzk.manifold.hub.ui.IconBadge
 import dev.mkzk.manifold.hub.ui.ListRow
 import dev.mkzk.manifold.hub.ui.Panel
-import dev.mkzk.manifold.hub.ui.PanelDivider
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
-import dev.mkzk.manifold.hub.ui.SheetListDivider
 import dev.mkzk.manifold.hub.ui.SheetListRow
 import dev.mkzk.manifold.hub.ui.SheetTitle
 import dev.mkzk.manifold.hub.ui.SquareIcon
@@ -61,7 +59,6 @@ internal fun AppsScreen(registry: Registry, apps: List<AppRow>, pending: List<Pe
             item {
                 Panel(title = stringResource(R.string.apps_needs_answer), meta = pending.size.toString()) {
                     pending.forEachIndexed { index, request ->
-                        if (index > 0) PanelDivider()
                         PendingItem(request, registry)
                     }
                 }
@@ -73,7 +70,6 @@ internal fun AppsScreen(registry: Registry, apps: List<AppRow>, pending: List<Pe
             item(key = "apps-$access") {
                 Panel(title = stringResource(title), meta = group.size.toString()) {
                     group.forEachIndexed { index, app ->
-                        if (index > 0) PanelDivider()
                         AppItem(app, onClick = { chosen = app.packageName })
                     }
                 }
@@ -131,7 +127,6 @@ private fun AccessSheet(app: AppRow, onPick: (Access) -> Unit, onDismiss: () -> 
         SheetTitle(app.app, subtitle = app.packageName)
         SheetList {
             listOf(Access.ALLOWED, Access.ASK, Access.BLOCKED).forEachIndexed { index, option ->
-                if (index > 0) SheetListDivider()
                 val shown = look(option)
                 val picked = app.access == option
                 val danger = option == Access.BLOCKED

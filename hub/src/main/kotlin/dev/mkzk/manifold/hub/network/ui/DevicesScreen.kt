@@ -85,15 +85,12 @@ import dev.mkzk.manifold.hub.ui.ListRow
 import dev.mkzk.manifold.hub.ui.ModalAction
 import dev.mkzk.manifold.hub.ui.ModalButton
 import dev.mkzk.manifold.hub.ui.Panel
-import dev.mkzk.manifold.hub.ui.PanelDivider
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
-import dev.mkzk.manifold.hub.ui.SheetListDivider
 import dev.mkzk.manifold.hub.ui.SheetListRow
 import dev.mkzk.manifold.hub.ui.SheetNote
 import dev.mkzk.manifold.hub.ui.SheetTitle
 import dev.mkzk.manifold.hub.ui.SquareIcon
-import dev.mkzk.manifold.hub.ui.StatusDot
 import dev.mkzk.manifold.hub.ui.SwitchRow
 import dev.mkzk.manifold.hub.ui.TextModal
 import dev.mkzk.manifold.hub.ui.secondaryText
@@ -137,7 +134,6 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                             else -> stringResource(R.string.devices_reachable_at, state.addresses.first())
                         },
                     )
-                    PanelDivider()
                     ListRow(
                         title = stringResource(R.string.devices_details),
                         subtitle = readableFingerprint(network.identity.fingerprint),
@@ -145,7 +141,6 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                         trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
                         onClick = { detailsSheet = true },
                     )
-                    PanelDivider()
                     DelayRow(streaming)
                 }
             }
@@ -155,7 +150,6 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                         EmptyNotice(Icons.Outlined.Devices, stringResource(R.string.devices_none_title), stringResource(R.string.devices_none_body))
                     }
                     devices.forEachIndexed { index, device ->
-                        if (index > 0) PanelDivider()
                         DeviceRow(device, online = device.publicKey in state.online, latency = state.latencyMs[device.publicKey], onClick = { openDevice = device.publicKey })
                     }
                 }
@@ -191,7 +185,6 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                     )
                 }
                 nearby.forEachIndexed { index, found ->
-                    if (index > 0) SheetListDivider()
                     SheetListRow(
                         title = found.name,
                         subtitle = "${found.host} · ${readableFingerprint(found.id)}",
@@ -220,7 +213,6 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                         }
                     },
                 )
-                SheetListDivider()
                 val openFor = state.pairingOpenUntil - now
                 if (openFor > 0) {
                     SheetListRow(
@@ -257,10 +249,8 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
                 )
                 if (state.listening) {
                     state.addresses.forEach {
-                        SheetListDivider()
                         AddressRow(stringResource(R.string.address_local), it)
                     }
-                    SheetListDivider()
                     PublicAddress(state.port)
                 }
             }
@@ -308,11 +298,7 @@ private fun DeviceRow(device: Device, online: Boolean, latency: Int?, onClick: (
         subtitle = summary,
         leading = { IconBadge(Icons.Outlined.Devices, active = online) },
         trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(online)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
         },
         onClick = onClick,
     )
@@ -345,7 +331,6 @@ private fun DeviceSheet(
                 trailing = { Switch(checked = device.receive, onCheckedChange = null) },
                 onClick = { network.setReceive(device.publicKey, !device.receive) },
             )
-            SheetListDivider()
             SheetListRow(
                 title = stringResource(R.string.device_send),
                 subtitle = stringResource(R.string.device_send_hint),
@@ -358,7 +343,6 @@ private fun DeviceSheet(
         if (streams.isNotEmpty()) {
             SheetList(label = stringResource(R.string.device_streams)) {
                 streams.forEachIndexed { index, stream ->
-                    if (index > 0) SheetListDivider()
                     StreamReadout(stream)
                 }
             }
@@ -376,7 +360,6 @@ private fun DeviceSheet(
                 leading = { SquareIcon(Icons.Outlined.Fingerprint) },
             )
             device.address?.let {
-                SheetListDivider()
                 SheetListRow(title = stringResource(R.string.device_address), subtitle = it, onClick = null, leading = { SquareIcon(Icons.Outlined.Wifi) })
             }
         }

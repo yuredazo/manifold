@@ -33,7 +33,6 @@ import dev.mkzk.manifold.hub.ui.LiveShareButton
 import dev.mkzk.manifold.hub.ui.ModalButton
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
-import dev.mkzk.manifold.hub.ui.SheetListDivider
 import dev.mkzk.manifold.hub.ui.SheetListRow
 import dev.mkzk.manifold.hub.ui.SheetTitle
 import dev.mkzk.manifold.hub.ui.SquareIcon
@@ -74,7 +73,6 @@ internal fun CameraShareAction(cameraShare: CameraShare, watchersOf: (feed: Stri
                     onClick = null,
                     leading = { SquareIcon(Icons.Outlined.Visibility, active = watchers > 0) },
                 )
-                SheetListDivider()
             }
             SheetListRow(
                 title = stringResource(if (front) R.string.camera_front else R.string.camera_back),
@@ -87,7 +85,6 @@ internal fun CameraShareAction(cameraShare: CameraShare, watchersOf: (feed: Stri
                     }
                 },
             )
-            SheetListDivider()
             SheetListRow(
                 title = stringResource(R.string.camera_lock),
                 subtitle = stringResource(R.string.camera_lock_hint),
@@ -96,7 +93,6 @@ internal fun CameraShareAction(cameraShare: CameraShare, watchersOf: (feed: Stri
                 trailing = { Switch(checked = state.locked, onCheckedChange = null) },
                 onClick = { cameraShare.setLocked(!state.locked) },
             )
-            SheetListDivider()
             SheetListRow(
                 title = stringResource(R.string.camera_mirror),
                 subtitle = stringResource(R.string.camera_mirror_hint),
@@ -105,7 +101,6 @@ internal fun CameraShareAction(cameraShare: CameraShare, watchersOf: (feed: Stri
                 trailing = { Switch(checked = state.mirrored, onCheckedChange = null) },
                 onClick = { cameraShare.setMirrored(!state.mirrored) },
             )
-            SheetListDivider()
             val canLight = state.lens in lensesWithFlash
             SheetListRow(
                 title = stringResource(R.string.camera_flash),

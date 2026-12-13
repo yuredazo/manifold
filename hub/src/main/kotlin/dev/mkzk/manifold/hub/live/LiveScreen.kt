@@ -48,7 +48,6 @@ import dev.mkzk.manifold.hub.ui.EmptyNotice
 import dev.mkzk.manifold.hub.ui.IconBadge
 import dev.mkzk.manifold.hub.ui.ListRow
 import dev.mkzk.manifold.hub.ui.Panel
-import dev.mkzk.manifold.hub.ui.PanelDivider
 import dev.mkzk.manifold.hub.ui.secondaryText
 import kotlinx.coroutines.flow.Flow
 
@@ -125,7 +124,6 @@ internal fun LiveScreen(
             val status = sources[key]
             SourcePanel(
                 title = tiles.first().feed?.app.orEmpty(),
-                online = status?.online ?: true,
                 meta = statusText(status),
                 tiles = tiles,
                 titles = titles,
@@ -135,12 +133,12 @@ internal fun LiveScreen(
         }
         bySource[LOCAL]?.let { tiles ->
             item(key = "source-local") {
-                SourcePanel(stringResource(R.string.devices_this_phone), online = true, meta = null, tiles = tiles, titles = titles, ownPackage = ownPackage, onPreview = { previewed = it })
+                SourcePanel(stringResource(R.string.devices_this_phone), meta = null, tiles = tiles, titles = titles, ownPackage = ownPackage, onPreview = { previewed = it })
             }
         }
         bySource[WAITING]?.let { tiles ->
             item(key = "source-waiting") {
-                SourcePanel(stringResource(R.string.live_waiting_sender), online = null, meta = null, tiles = tiles, titles = titles, ownPackage = ownPackage, onPreview = { previewed = it })
+                SourcePanel(stringResource(R.string.live_waiting_sender), meta = null, tiles = tiles, titles = titles, ownPackage = ownPackage, onPreview = { previewed = it })
             }
         }
     }
@@ -156,16 +154,14 @@ private fun statusText(status: SourceStatus?): String? {
 @Composable
 private fun SourcePanel(
     title: String,
-    online: Boolean?,
     meta: String?,
     tiles: List<Tile>,
     titles: Map<String, String>,
     ownPackage: String,
     onPreview: (String) -> Unit,
 ) {
-    Panel(title = title, online = online, meta = meta) {
+    Panel(title = title, meta = meta) {
         tiles.forEachIndexed { index, tile ->
-            if (index > 0) PanelDivider()
             FeedRow(tile, titles[tile.name], previewable = tile.feed != null && tile.feed.packageName != ownPackage, onPreview = { onPreview(tile.name) })
         }
     }

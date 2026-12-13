@@ -34,10 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.mkzk.manifold.hub.R
-import dev.mkzk.manifold.hub.ui.PageCardShape
+import dev.mkzk.manifold.hub.ui.PanelShape
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
-import dev.mkzk.manifold.hub.ui.SheetListDivider
 import dev.mkzk.manifold.hub.ui.SheetListRow
 import dev.mkzk.manifold.hub.ui.SquareIcon
 import dev.mkzk.manifold.hub.ui.secondaryText
@@ -47,7 +46,7 @@ private val IconShape = RoundedCornerShape(18.dp)
 @Composable
 internal fun ManifoldTile(version: String, onOpen: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Surface(onClick = onOpen, shape = PageCardShape, color = scheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = onOpen, shape = PanelShape, color = scheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AppIcon(48)
             Column(Modifier.weight(1f)) {
@@ -83,9 +82,7 @@ internal fun AboutSheet(version: String, onDismiss: () -> Unit) {
         }
         SheetList {
             SheetListRow(stringResource(R.string.about_local_title), onClick = null, subtitle = stringResource(R.string.about_local_body), leading = { SquareIcon(Icons.Outlined.SwapHoriz) })
-            SheetListDivider()
             SheetListRow(stringResource(R.string.about_remote_title), onClick = null, subtitle = stringResource(R.string.about_remote_body), leading = { SquareIcon(Icons.Outlined.Devices) })
-            SheetListDivider()
             SheetListRow(stringResource(R.string.about_open_title), onClick = null, subtitle = stringResource(R.string.about_open_body), leading = { SquareIcon(Icons.Outlined.Code) })
         }
     }

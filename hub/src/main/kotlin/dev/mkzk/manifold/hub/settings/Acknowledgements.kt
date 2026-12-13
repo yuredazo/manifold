@@ -104,6 +104,8 @@ private val credits = listOf(
         Icons.Outlined.Palette,
         listOf(
             Credit("Jetpack Compose", R.string.ack_compose, "Apache 2.0", "https://developer.android.com/compose", apache("The Android Open Source Project"), emptyList()),
+            Credit("Outfit", R.string.ack_outfit, "OFL 1.1", "https://github.com/Outfitio/Outfit-Fonts", OUTFIT_OFL, emptyList()),
+            Credit("Lucide", R.string.ack_lucide, "ISC", "https://lucide.dev", LUCIDE_ISC, listOf("com.composables:icons-lucide")),
             Credit("Material Icons", R.string.ack_icons, "Apache 2.0", "https://fonts.google.com/icons", apache("Google LLC"), listOf("androidx.compose.material:material-icons")),
             Credit("Reorderable", R.string.ack_reorderable, "Apache 2.0", "https://github.com/Calvin-LL/Reorderable", apache("Calvin Liang"), listOf("sh.calvin.reorderable:")),
         ),

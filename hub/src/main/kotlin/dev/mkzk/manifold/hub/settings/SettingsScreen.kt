@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.mkzk.manifold.hub.R
-import dev.mkzk.manifold.hub.app.ThemePreference
 import dev.mkzk.manifold.hub.ui.PageCard
 import dev.mkzk.manifold.hub.ui.PageDivider
 import dev.mkzk.manifold.hub.ui.PageRow
@@ -41,14 +39,13 @@ import dev.mkzk.manifold.hub.ui.secondaryText
 private const val REPO = "https://github.com/yuredazo/manifold"
 
 @Composable
-internal fun SettingsScreen(theme: ThemePreference, notificationsOn: Boolean, openNotificationSettings: () -> Unit, openAcknowledgements: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SettingsScreen(notificationsOn: Boolean, openNotificationSettings: () -> Unit, openAcknowledgements: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val open = { url: String -> runCatching { uri.openUri(url) } }
     val version = remember(context) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     }
-    val wallpaperColors by theme.wallpaperColors.collectAsStateWithLifecycle()
     var aboutSheet by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -63,10 +60,6 @@ internal fun SettingsScreen(theme: ThemePreference, notificationsOn: Boolean, op
                 onClick = openNotificationSettings,
                 note = stringResource(if (notificationsOn) R.string.settings_notifications_on else R.string.settings_notifications_off),
             )
-            if (ThemePreference.available) {
-                PageDivider()
-                PageSwitch(stringResource(R.string.settings_wallpaper_colors), Icons.Outlined.Palette, wallpaperColors, onChange = theme::setWallpaperColors)
-            }
         }
         PageCard {
             PageRow(stringResource(R.string.about_source), Icons.Outlined.Code, onClick = { open(REPO) }, external = true)

@@ -239,7 +239,6 @@
     <string name="about_how">How it works</string>
     <string name="about_report">Report a vulnerability</string>
     <string name="about_license">License</string>
-    <string name="settings_wallpaper_colors">Wallpaper colors</string>
     <string name="settings_footer">Manifold %1$s by MKZK</string>
     <string name="app_name_plain">Manifold</string>
     <string name="about_tagline">Live video between your apps and devices.</string>
@@ -262,6 +261,8 @@
     <string name="ack_group_language">Language</string>
     <string name="ack_bouncy_castle">Encrypts video to your other devices.</string>
     <string name="ack_compose">The UI toolkit, with Material 3.</string>
+    <string name="ack_outfit">The typeface.</string>
+    <string name="ack_lucide">The icons.</string>
     <string name="ack_icons">The icons.</string>
     <string name="ack_reorderable">Dragging button layouts into order.</string>
     <string name="ack_kotlin">The language Manifold is written in.</string>

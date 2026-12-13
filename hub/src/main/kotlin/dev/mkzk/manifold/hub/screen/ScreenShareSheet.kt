@@ -48,7 +48,6 @@ import dev.mkzk.manifold.hub.ui.ModalButton
 import dev.mkzk.manifold.hub.ui.ModalField
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
-import dev.mkzk.manifold.hub.ui.SheetListDivider
 import dev.mkzk.manifold.hub.ui.SheetListRow
 import dev.mkzk.manifold.hub.ui.SheetNote
 import dev.mkzk.manifold.hub.ui.SheetTitle
@@ -100,7 +99,6 @@ internal fun ScreenShareSheet(
                         onClick = null,
                         leading = { SquareIcon(Icons.Outlined.Visibility, active = watchers > 0) },
                     )
-                    SheetListDivider()
                     SheetListRow(
                         title = stringResource(R.string.screen_sound),
                         subtitle = stringResource(if (state.sound) R.string.screen_sound_on else R.string.screen_sound_off),
@@ -157,7 +155,6 @@ private fun MutedApps(apps: List<LaunchableApp>?, sharedLabels: Set<String>, onU
                     }
                 },
             )
-            SheetListDivider()
         }
         SheetListRow(
             title = stringResource(R.string.screen_mute_app),
@@ -190,7 +187,6 @@ private fun AppPicker(apps: List<LaunchableApp>?, muted: Set<String>, sharedLabe
             )
             matching.isEmpty() -> SheetListRow(title = stringResource(R.string.screen_no_match, needle), onClick = null)
             else -> matching.forEachIndexed { index, app ->
-                if (index > 0) SheetListDivider()
                 val checked = app.packageName in muted
                 SheetListRow(
                     title = app.label,

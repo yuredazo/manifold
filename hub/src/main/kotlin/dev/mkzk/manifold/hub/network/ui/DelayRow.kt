@@ -31,7 +31,6 @@ import dev.mkzk.manifold.hub.ui.IconBadge
 import dev.mkzk.manifold.hub.ui.ListRow
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
-import dev.mkzk.manifold.hub.ui.SheetListDivider
 import dev.mkzk.manifold.hub.ui.SheetListRow
 import dev.mkzk.manifold.hub.ui.SheetTitle
 import dev.mkzk.manifold.hub.ui.SquareIcon
@@ -59,7 +58,6 @@ internal fun DelayRow(preference: StreamPreference) {
             SheetTitle(stringResource(R.string.devices_delay))
             SheetList {
                 StreamProfile.entries.forEachIndexed { index, profile ->
-                    if (index > 0) SheetListDivider()
                     SheetListRow(
                         title = stringResource(titleOf(profile)),
                         subtitle = stringResource(bodyOf(profile)),
