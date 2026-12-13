@@ -10,15 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -42,6 +33,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Eye
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Volume2
+import com.composables.icons.lucide.VolumeX
+import com.composables.icons.lucide.X
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.ui.ButtonKind
 import dev.mkzk.manifold.hub.ui.ModalButton
@@ -97,14 +97,14 @@ internal fun ScreenShareSheet(
                     SheetListRow(
                         title = if (watchers > 0) stringResource(R.string.screen_watching, watchers) else stringResource(R.string.screen_nobody_watching),
                         onClick = null,
-                        leading = { SquareIcon(Icons.Outlined.Visibility, active = watchers > 0) },
+                        leading = { SquareIcon(Lucide.Eye, active = watchers > 0) },
                     )
                     SheetListRow(
                         title = stringResource(R.string.screen_sound),
                         subtitle = stringResource(if (state.sound) R.string.screen_sound_on else R.string.screen_sound_off),
                         onClick = null,
                         leading = {
-                            SquareIcon(if (state.sound) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff, active = state.sound)
+                            SquareIcon(if (state.sound) Lucide.Volume2 else Lucide.VolumeX, active = state.sound)
                         },
                     )
                 }
@@ -114,7 +114,7 @@ internal fun ScreenShareSheet(
                         title = stringResource(R.string.screen_sound),
                         subtitle = stringResource(R.string.screen_sound_hint),
                         role = Role.Switch,
-                        leading = { SquareIcon(Icons.AutoMirrored.Outlined.VolumeUp, active = withSound) },
+                        leading = { SquareIcon(Lucide.Volume2, active = withSound) },
                         trailing = { Switch(checked = withSound, onCheckedChange = null) },
                         onClick = { withSound = !withSound },
                     )
@@ -151,7 +151,7 @@ private fun MutedApps(apps: List<LaunchableApp>?, sharedLabels: Set<String>, onU
                 leading = { AppIcon(app) },
                 trailing = {
                     IconButton(onClick = { onUnmute(app.packageName) }) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.screen_unmute, app.label))
+                        Icon(Lucide.X, stringResource(R.string.screen_unmute, app.label))
                     }
                 },
             )
@@ -159,8 +159,8 @@ private fun MutedApps(apps: List<LaunchableApp>?, sharedLabels: Set<String>, onU
         SheetListRow(
             title = stringResource(R.string.screen_mute_app),
             subtitle = if (apps != null && shown.isEmpty()) stringResource(R.string.screen_mute_none) else null,
-            leading = { SquareIcon(Icons.Outlined.Add) },
-            trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+            leading = { SquareIcon(Lucide.Plus) },
+            trailing = { Icon(Lucide.ChevronRight, contentDescription = null) },
             onClick = onAdd,
         )
     }
@@ -171,11 +171,11 @@ private fun AppPicker(apps: List<LaunchableApp>?, muted: Set<String>, sharedLabe
     var query by rememberSaveable { mutableStateOf("") }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.common_back))
+            Icon(Lucide.ArrowLeft, stringResource(R.string.common_back))
         }
         SheetTitle(stringResource(R.string.screen_mute_app), Modifier.padding(horizontal = 40.dp))
     }
-    ModalField(query, { query = it }, stringResource(R.string.screen_search), leading = Icons.Outlined.Search)
+    ModalField(query, { query = it }, stringResource(R.string.screen_search), leading = Lucide.Search)
     val needle = query.trim()
     val matching = apps?.filter { it.label.contains(needle, ignoreCase = true) }
     SheetList {

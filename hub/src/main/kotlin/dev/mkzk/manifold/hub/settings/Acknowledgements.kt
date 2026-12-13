@@ -85,7 +85,6 @@ private val credits = listOf(
     Credit("Jetpack Compose", R.string.ack_compose, "Apache 2.0", apache("The Android Open Source Project")),
     Credit("Outfit", R.string.ack_outfit, "OFL 1.1", OUTFIT_OFL),
     Credit("Lucide", R.string.ack_lucide, "ISC", LUCIDE_ISC),
-    Credit("Material Icons", R.string.ack_icons, "Apache 2.0", apache("Google LLC")),
     Credit("Reorderable", R.string.ack_reorderable, "Apache 2.0", apache("Calvin Liang")),
     Credit("Kotlin", R.string.ack_kotlin, "Apache 2.0", apache("JetBrains s.r.o. and Kotlin Programming Language contributors")),
     Credit("kotlinx.coroutines", R.string.ack_coroutines, "Apache 2.0", apache("JetBrains s.r.o. and contributors")),

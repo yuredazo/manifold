@@ -2,14 +2,6 @@ package dev.mkzk.manifold.hub.camera
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CameraFront
-import androidx.compose.material.icons.outlined.CameraRear
-import androidx.compose.material.icons.outlined.Cameraswitch
-import androidx.compose.material.icons.outlined.FlashlightOn
-import androidx.compose.material.icons.outlined.Flip
-import androidx.compose.material.icons.outlined.ScreenLockRotation
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
@@ -26,11 +18,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composables.icons.lucide.Camera
+import com.composables.icons.lucide.Eye
+import com.composables.icons.lucide.Flashlight
+import com.composables.icons.lucide.FlipHorizontal2
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.RotateCcwKey
+import com.composables.icons.lucide.ScanFace
+import com.composables.icons.lucide.SwitchCamera
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.ui.ButtonKind
-import dev.mkzk.manifold.hub.ui.ShareRow
 import dev.mkzk.manifold.hub.ui.ModalButton
+import dev.mkzk.manifold.hub.ui.ShareRow
 import dev.mkzk.manifold.hub.ui.Sheet
 import dev.mkzk.manifold.hub.ui.SheetList
 import dev.mkzk.manifold.hub.ui.SheetListRow
@@ -76,17 +74,17 @@ internal fun CameraShareRow(cameraShare: CameraShare, watchersOf: (feed: String?
                 SheetListRow(
                     title = if (watchers > 0) stringResource(R.string.camera_watching, watchers) else stringResource(R.string.camera_nobody_watching),
                     onClick = null,
-                    leading = { SquareIcon(Icons.Outlined.Visibility, active = watchers > 0) },
+                    leading = { SquareIcon(Lucide.Eye, active = watchers > 0) },
                 )
             }
             SheetListRow(
                 title = stringResource(if (front) R.string.camera_front else R.string.camera_back),
                 subtitle = if (state.sharing && state.taken) stringResource(R.string.camera_taken) else null,
                 onClick = null,
-                leading = { SquareIcon(if (front) Icons.Outlined.CameraFront else Icons.Outlined.CameraRear) },
+                leading = { SquareIcon(if (front) Lucide.ScanFace else Lucide.Camera) },
                 trailing = {
                     IconButton(onClick = cameraShare::flip, enabled = canFlip) {
-                        Icon(Icons.Outlined.Cameraswitch, stringResource(if (front) R.string.camera_flip_to_back else R.string.camera_flip_to_front))
+                        Icon(Lucide.SwitchCamera, stringResource(if (front) R.string.camera_flip_to_back else R.string.camera_flip_to_front))
                     }
                 },
             )
@@ -94,7 +92,7 @@ internal fun CameraShareRow(cameraShare: CameraShare, watchersOf: (feed: String?
                 title = stringResource(R.string.camera_lock),
                 subtitle = stringResource(R.string.camera_lock_hint),
                 role = Role.Switch,
-                leading = { SquareIcon(Icons.Outlined.ScreenLockRotation, active = state.locked) },
+                leading = { SquareIcon(Lucide.RotateCcwKey, active = state.locked) },
                 trailing = { Switch(checked = state.locked, onCheckedChange = null) },
                 onClick = { cameraShare.setLocked(!state.locked) },
             )
@@ -102,7 +100,7 @@ internal fun CameraShareRow(cameraShare: CameraShare, watchersOf: (feed: String?
                 title = stringResource(R.string.camera_mirror),
                 subtitle = stringResource(R.string.camera_mirror_hint),
                 role = Role.Switch,
-                leading = { SquareIcon(Icons.Outlined.Flip, active = state.mirrored) },
+                leading = { SquareIcon(Lucide.FlipHorizontal2, active = state.mirrored) },
                 trailing = { Switch(checked = state.mirrored, onCheckedChange = null) },
                 onClick = { cameraShare.setMirrored(!state.mirrored) },
             )
@@ -112,7 +110,7 @@ internal fun CameraShareRow(cameraShare: CameraShare, watchersOf: (feed: String?
                 subtitle = stringResource(if (canLight) R.string.camera_flash_hint else R.string.camera_flash_none),
                 enabled = canLight,
                 role = Role.Switch,
-                leading = { SquareIcon(Icons.Outlined.FlashlightOn, active = state.flash && canLight) },
+                leading = { SquareIcon(Lucide.Flashlight, active = state.flash && canLight) },
                 trailing = { Switch(checked = state.flash && canLight, onCheckedChange = null, enabled = canLight) },
                 onClick = { cameraShare.setFlash(!state.flash) },
             )
