@@ -93,6 +93,7 @@ private val credits = listOf(
     Credit("Lucide", R.string.ack_lucide, "ISC", LUCIDE_ISC),
     Credit("Reorderable", R.string.ack_reorderable, "Apache 2.0", apache("Calvin Liang")),
     Credit("Kotlin", R.string.ack_kotlin, "Apache 2.0", apache("JetBrains s.r.o. and Kotlin Programming Language contributors")),
+    Credit("Rust", R.string.ack_rust, "Apache 2.0", apache("The Rust Project Developers")),
     Credit("kotlinx.coroutines", R.string.ack_coroutines, "Apache 2.0", apache("JetBrains s.r.o. and contributors")),
 )
 

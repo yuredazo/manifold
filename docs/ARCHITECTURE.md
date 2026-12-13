@@ -1,18 +1,10 @@
 # Architecture
 
-How the source is organized, how the parts are wired together, and where new code belongs. What the hubs do is in [PROTOCOL.md](PROTOCOL.md) (apps and the hub on one phone) and [NETWORK.md](NETWORK.md) (hubs on different devices).
-
 ## Data flow
 
-On one phone the hub only introduces the two apps. Once a subscription is delivered, the sender draws into the receiver's `Surface` through the system's buffer queue, and no frame passes through the hub.
+On one phone the hub only introduces the two apps. Once a subscription is delivered, the sender draws into the receiver's `Surface` and no frame passes through the hub.
 
-```text
-sender app --draws into--> Surface owned by the receiver app
-                 ^
-                 | the hub hands the Surface to the sender, then steps aside
-```
-
-Between devices the hub is in the stream. To publish a local feed it subscribes to it as a receiver of its own, with the `Surface` of an H.264 encoder, and sends the encoder's output over UDP. To receive, it registers the remote feed as a sender, so a local app subscribes to it like any other, and decodes into that app's `Surface`.
+Between devices the hub is in the stream. To publish a local feed it subscribes to it with the `Surface` of an H.264 encoder and sends the output over UDP. To receive, it registers the remote feed as a sender, so a local app subscribes to it like any other, and decodes into that app's `Surface`.
 
 ```text
 sender app -> encoder Surface (hub A) -> UDP -> decoder (hub B) -> receiver app's Surface
@@ -22,72 +14,43 @@ sender app -> encoder Surface (hub A) -> UDP -> decoder (hub B) -> receiver app'
 
 | Directory | Contents |
 | --- | --- |
-| `android` | The Gradle project for Android, with the modules below. |
-| `android/sdk` | The Android library: `Manifold`, `ManifoldSender`, `ManifoldReceiver`, the internal `ManifoldConnection` that keeps the hub binding alive, and the AIDL files. |
-| `android/app` | The Android hub app. |
-| `android/probe` | The cross-process test app. It depends only on the SDK. |
-| `core` | The network protocol in Rust, used by the Windows hub. |
-| `desktop` | The Windows hub. Its native Windows capture code is C++. |
-| `fixtures` | Bytes the Android hub produces and the official Noise test vectors. The Kotlin and the Rust tests both read them. |
-| `docs` | Protocol, network and architecture notes. |
-| `scripts` | The release script and the Windows packaging it uses. |
+| `core` | The network protocol in Rust (crate `manifold-protocol`), used by both hubs. `Endpoint` does no I/O: it is fed datagrams and ticks, and queues datagrams and events. |
+| `desktop` | The Windows hub (crate `manifold-hub`). Its capture and encoding code is C++. |
+| `android/sdk` | The Android library: `ManifoldSender`, `ManifoldReceiver` and the AIDL files. |
+| `android/app` | The Android hub. |
+| `android/rust` | The JNI bridge that runs `core` inside the Android hub. |
+| `android/probe` | The cross-process test app. |
+| `fixtures` | Reference packets and the official Noise test vectors, read by the `core` tests. |
+| `scripts` | Release and packaging. |
 
 ## Android hub
 
-The code is in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/`, one package per feature. Tests are under `android/app/src/test` in the same packages.
+The code is in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/`, one package per feature, with tests under `android/app/src/test`.
 
 | Package | What it does |
 | --- | --- |
 | `app` | `HubApp`, `HubGraph`, the activity, the tab shell and the theme. |
-| `broker` | The service apps bind to and the `Registry` behind it (senders, receivers, subscriptions, limits), the access book (Ask, Allowed or Blocked per app) and the notification for pending requests. The Apps tab is in `broker/ui`. |
-| `live` | The Live tab and the full-screen feed preview. `live/control` holds the remote control on top of a preview: mouse, keyboard, d-pad, gamepad and the on-screen game buttons with their editor. |
-| `network` | The link to other devices. `Network` owns the socket and its thread and routes events to `NetworkPublisher` (feeds this device sends) and `RemoteFeeds` (feeds it receives). `NetworkService` keeps it alive in the background and `Discovery` finds devices open for pairing. The Devices tab is in `network/ui`. |
-| `network/protocol` | Noise handshakes, sessions, packet formats, control messages, the paired-device list and `Endpoint`, the state machine that ties them together. No Android code. |
-| `network/stream` | Media on top of the protocol: rebuilding frames and asking for missing pieces, bitrate control, the playout clock and stream statistics. |
-| `network/codec` | `MediaCodec` wrappers for H.264 and AAC, the alpha packing passes, the audio pacer and the sample clock. |
-| `gl` | The EGL context that the alpha passes and the screen share draw with, and `SurfaceFanout`, which draws one picture into each watcher's surface. |
-| `screen` | Sharing the phone's screen as a feed: capture, sound capture and the foreground service. |
-| `camera` | Sharing the back or front camera as a feed: Camera2 capture, turning the picture with the phone, its sheet and the foreground service. |
-| `settings` | The Settings page behind the gear in the top bar, and the acknowledgements. |
-| `notify` | Notification channel setup shared by the services. |
-| `ui` | The colours, type, springs, rows, sheets and icon badges every screen is built from, so sizes and spacing are defined once. |
+| `broker` | The service apps bind to, the `Registry` of senders, receivers and subscriptions, and the per-app access decisions. |
+| `live` | The Live tab, the full-screen preview and, in `live/control`, remote control. |
+| `network` | The link to other devices. `Network` owns the socket and its thread and routes events to `NetworkPublisher` (feeds sent) and `RemoteFeeds` (feeds received). |
+| `network/core` | `NativeEndpoint`, the Kotlin side of the bridge. Control messages cross it as JSON and media as packed bytes. |
+| `network/protocol` | Kotlin types for the messages the bridge passes up. |
+| `network/stream` | The playout clock, stream profiles and statistics. |
+| `network/codec` | `MediaCodec` wrappers for H.264 and AAC, and the alpha passes. |
+| `screen`, `camera` | Sharing the phone's screen and cameras as feeds. |
+| `gl`, `ui`, `settings`, `notify` | Shared drawing, UI parts, the settings page and notification channels. |
 
-`HubApp.onCreate` builds one `HubGraph`, which creates the `Registry`, `Network`, `ScreenShare` and `CameraShare` and hands each what it needs. Components the system creates (services, receivers, the activity) reach the graph with `context.hubGraph`. Everything else gets its dependencies as constructor or composable parameters, so a class can be built in a unit test without the app.
+`HubApp.onCreate` builds one `HubGraph`, which creates the `Registry`, `Network`, `ScreenShare` and `CameraShare`. Components the system creates reach it with `context.hubGraph`; everything else gets its dependencies as parameters. `Network` runs on its own `HandlerThread` and is the only code that calls the bridge. Encoders and decoders have their own threads.
 
-Dependency rules, which the compiler does not enforce because `internal` is per module, so check imports in review:
-
-- `broker` imports only `app` (for `hubGraph`), `notify` and `ui`. `network`, `screen`, `camera` and `live` use the `Registry` the way an app does, by registering senders and receivers.
-- `network/protocol` imports no other package and no Android class. `stream` and `codec` import `protocol`.
-- Only `app` imports `live`, `settings` and the tab screens.
-
-The `Registry` takes one lock for every change and publishes a snapshot as a `StateFlow` that the screens read. `Network` runs on its own `HandlerThread` and is the only code that touches its `Endpoint` and the device list. Encoders and decoders have their own threads and hand results to the network thread.
-
-## Desktop hub
-
-The repository root is a Cargo workspace. `core` (crate `manifold-protocol`) holds the network protocol and its tests. `desktop` (crate `manifold-hub`, executable `manifold_hub`) is the app for Windows.
+## Windows hub
 
 | Path | What it does |
 | --- | --- |
-| `core/src` | A Rust port of the Android hub's `network/protocol` and `network/stream`. `Endpoint` does no I/O: it is fed datagrams and ticks, and queues datagrams to send and events to report. |
-| `desktop/src/hub.rs` | `Hub`, the network thread. It owns the UDP socket, the `Endpoint`, pairing, `Sharing`, `Watching`, `Discovery` and the settings, and publishes a `Snapshot` for the window. |
-| `desktop/src/sharing.rs` | Offers windows, displays, cameras, and Spout and Lantern senders to other devices, saves the shares and finds a saved share again. |
-| `desktop/src/capture` | One worker thread for capture calls. `windows.rs` calls the C++ in `native/bridge.cpp`. |
-| `desktop/src/remote` | Applies a phone's mouse, keyboard and controller input: `SendInput` and ViGEmBus. |
-| `desktop/src/watching.rs`, `desktop/src/player` | Rebuild frames and play each feed in its own window with Media Foundation decoders, Direct3D 11 and WASAPI. |
-| `desktop/src/secure.rs`, `desktop/native/secure` | The optional SYSTEM service and helper that show UAC prompts and the lock screen. |
-| `desktop/src/ui.rs`, `desktop/ui` | The Slint window. `ui.rs` turns a `Snapshot` into window properties and window callbacks into commands. |
-| `desktop/src/system` | Windows helpers: addresses, HTTPS, clipboard, start at login, elevation. |
-| `desktop/src/store.rs`, `tray.rs`, `update.rs`, `discovery.rs` | App data and the identity key, the Windows tray icon, the updater and the pairing beacon. |
-| `desktop/native` | C++ capture and encoding for Windows: window, display, camera, Spout and Lantern capturers, each a `FrameSource` that hands NV12 pictures to a `FramePump`, which encodes the newest one at up to the share's frame rate and repeats it while the source is still. Window, Spout and Lantern capture scale and convert color on the GPU with `Nv12Converter`. Sound of one application comes from process loopback. H.264 and AAC use Media Foundation transforms. |
+| `desktop/src/hub.rs` | `Hub`, the network thread. It owns the socket, the `Endpoint`, `Sharing` and `Watching`, and publishes a `Snapshot` for the window. |
+| `desktop/src/sharing.rs` | Offers windows, displays, cameras, and Spout and Lantern senders, and finds a saved share again. |
+| `desktop/src/watching.rs`, `desktop/src/player` | Rebuild frames and play each feed in its own window. |
+| `desktop/src/remote` | Applies a phone's mouse, keyboard and controller input. |
+| `desktop/src/ui.rs`, `desktop/ui` | The Slint window. |
+| `desktop/native` | C++ capture, GPU color conversion and Media Foundation encoding. |
 
-The window runs on the main thread and the network on its own. Everything that reaches the network thread arrives on one channel of `Input`: datagrams from a receive thread, commands from the window, encoded frames from capture, and results from the updater and address lookups. Only the network thread touches the `Endpoint`, `Sharing` and `Watching`. Each player window has its own thread and gets frames on a channel.
-
-## The two protocol implementations
-
-The Kotlin `network/protocol` package and the Rust `core` crate implement the same packet format, written separately. `fixtures/compat.txt` holds bytes the Kotlin code produced, and a Kotlin test and a Rust test both compare their output with it, so the two cannot drift apart without a failing test. Both check their handshakes against `fixtures/noise_vectors.txt`, the official Noise test vectors.
-
-## Adding a feature
-
-Android hub: create a package and take what it needs as constructor parameters, not from a global. If the system creates part of it, declare it in `AndroidManifest.xml` with its full package path and read the graph with `context.hubGraph`. Build it in `HubGraph` and pass it to the screens from `HubShell`.
-
-Desktop hub: create a module under `desktop/src`. If it needs network events, give `Hub` a field for it and call it from `Hub::event`. Put what the window shows into `Snapshot`, and turn window callbacks into `Command`s in `ui.rs`.
+Everything that reaches the network thread arrives on one channel: datagrams, window commands, encoded frames and updater results. Only that thread touches the `Endpoint`.

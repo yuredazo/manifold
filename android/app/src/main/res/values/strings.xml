@@ -245,7 +245,8 @@
     <string name="ack_outfit">The typeface.</string>
     <string name="ack_lucide">The icons.</string>
     <string name="ack_reorderable">Dragging button layouts into order.</string>
-    <string name="ack_kotlin">The language Manifold is written in.</string>
+    <string name="ack_kotlin">The language of the app.</string>
+    <string name="ack_rust">The language of the network core.</string>
     <string name="ack_coroutines">Runs background work in the hub.</string>
     <string name="stream_low_title">Lowest delay</string>
     <string name="stream_low_body">About 0.1 s, may stutter on weak Wi-Fi.</string>
