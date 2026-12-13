@@ -2,10 +2,10 @@ package dev.mkzk.manifold.hub.network
 
 import android.os.SystemClock
 import android.util.Log
-import dev.mkzk.manifold.hub.network.protocol.Beacon
 import dev.mkzk.manifold.hub.network.core.Core
 import dev.mkzk.manifold.hub.network.core.beaconOf
-import dev.mkzk.manifold.hub.network.protocol.BeaconCodec
+import dev.mkzk.manifold.hub.network.protocol.BEACON_PORT
+import dev.mkzk.manifold.hub.network.protocol.Beacon
 import dev.mkzk.manifold.hub.network.protocol.Identity
 import java.io.Closeable
 import java.io.IOException
@@ -65,10 +65,10 @@ internal class Discovery(private val identity: Identity, private val hold: () ->
                 reuseAddress = true
                 broadcast = true
                 soTimeout = 1_000
-                bind(InetSocketAddress(BeaconCodec.PORT))
+                bind(InetSocketAddress(BEACON_PORT))
             }
         } catch (e: IOException) {
-            Log.w(TAG, "cannot listen on port ${BeaconCodec.PORT}: ${e.message}")
+            Log.w(TAG, "cannot listen on port ${BEACON_PORT}: ${e.message}")
             return
         }
         socket = opened
@@ -93,7 +93,7 @@ internal class Discovery(private val identity: Identity, private val hold: () ->
             try {
                 DatagramSocket(InetSocketAddress(local, 0)).use { out ->
                     out.broadcast = true
-                    out.send(DatagramPacket(packet, packet.size, InetAddress.getByName(LIMITED_BROADCAST), BeaconCodec.PORT))
+                    out.send(DatagramPacket(packet, packet.size, InetAddress.getByName(LIMITED_BROADCAST), BEACON_PORT))
                 }
             } catch (e: IOException) {
                 Log.w(TAG, "cannot announce from ${local.hostAddress}: ${e.message}")

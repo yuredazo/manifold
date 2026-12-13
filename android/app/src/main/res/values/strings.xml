@@ -239,7 +239,6 @@
     <string name="ack_title">Acknowledgements</string>
     <string name="ack_intro">Manifold is built on these open source projects. Tap one to read its license.</string>
     <string name="ack_all">All libraries</string>
-    <string name="ack_bouncy_castle">Encrypts video to your other devices.</string>
     <string name="ack_compose">The UI toolkit, with Material 3.</string>
     <string name="ack_outfit">The typeface.</string>
     <string name="ack_lucide">The icons.</string>

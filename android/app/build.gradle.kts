@@ -144,7 +144,7 @@ android {
 
     packaging {
         resources {
-            // BouncyCastle and jspecify both ship this OSGi file; Android never reads it.
+            // jspecify ships this OSGi file; Android never reads it.
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
     }
@@ -221,8 +221,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
-    // Lightweight API only (X25519 and ChaCha20-Poly1305), so it works on every supported Android version.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.86")
     implementation("com.mikepenz:aboutlibraries-core:15.2.0")
 
     testImplementation("junit:junit:4.13.2")
