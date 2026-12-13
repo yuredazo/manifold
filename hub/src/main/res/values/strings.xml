@@ -34,9 +34,9 @@
     <string name="pair_nearby_looking">Looking for devices</string>
     <string name="pair_nearby_hint">Devices open to pairing appear here.</string>
     <string name="pair_enter_title">Enter its address</string>
-    <string name="pair_enter_body">Type the other device’s address.</string>
+    <string name="pair_enter_body">Type the other device\'s address.</string>
     <string name="pair_show_title">Let another device pair</string>
-    <string name="pair_show_body">Then type this phone’s address on it.</string>
+    <string name="pair_show_body">Then type this phone\'s address on it.</string>
     <string name="pair_open_hint">Nearby devices can see this phone</string>
     <string name="common_close">Close</string>
     <string name="common_back">Back</string>
@@ -64,9 +64,9 @@
     <string name="device_refused_not_shared">%1$s: turn on Let it watch what I share on that device.</string>
     <string name="device_refused_not_found">%1$s: that device no longer has this feed.</string>
     <string name="device_refused_busy">%1$s: that device is sending all the streams it can.</string>
-    <string name="device_refused_failed">%1$s: that device couldn’t start it.</string>
+    <string name="device_refused_failed">%1$s: that device couldn\'t start it.</string>
     <string name="device_unpair_title">Unpair %1$s?</string>
-    <string name="device_unpair_body">You’ll need to pair it again to connect.</string>
+    <string name="device_unpair_body">You\'ll need to pair it again to connect.</string>
 
     <string name="pair_address_title">Pair a device</string>
     <string name="pair_address_help">On the other device, turn on Allow connections, then pick Let another device pair.</string>
@@ -104,7 +104,7 @@
     <string name="screen_unmute">Unmute %1$s</string>
     <string name="screen_search">Search apps</string>
     <string name="screen_loading_apps">Loading apps</string>
-    <string name="screen_no_match">No app matches “%1$s”</string>
+    <string name="screen_no_match">No app matches \"%1$s\"</string>
     <string name="screen_start">Start sharing</string>
     <string name="screen_stop">Stop sharing</string>
     <string name="screen_failed">The screen could not be shared.</string>
@@ -141,10 +141,10 @@
     <string name="share_not_shared">Not shared</string>
     <string name="share_action">Share</string>
     <string name="live_waiting_sender">Waiting for a sender</string>
-    <string name="notifications_off">Notifications are off. You won’t see watch requests.</string>
+    <string name="notifications_off">Notifications are off. You won\'t see watch requests.</string>
     <string name="notifications_turn_on">Turn on</string>
 
-    <string name="cert_changed_pending">This app’s signature changed since you last decided.</string>
+    <string name="cert_changed_pending">This app\'s signature changed since you last decided.</string>
     <string name="request_title">Let %1$s watch your feeds?</string>
     <string name="action_allow">Allow</string>
     <string name="action_block">Block</string>
@@ -219,7 +219,7 @@
     <string name="preview_touch_direct">Touch: tap where you want to click</string>
     <string name="preview_keyboard">Type on the other device</string>
     <string name="preview_keyboard_close">Close the keyboard</string>
-    <string name="preview_refused">The preview couldn’t start. Close it and try again.</string>
+    <string name="preview_refused">The preview couldn\'t start. Close it and try again.</string>
     <string name="feed_more_watchers">+%1$d more</string>
 
     <string name="watch_short_waiting">waiting</string>
