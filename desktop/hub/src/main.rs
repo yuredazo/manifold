@@ -76,7 +76,7 @@ fn main() -> Result<(), slint::PlatformError> {
         system::wait_for_exit(process_id);
     }
     // Two hubs would fight over the UDP port and the identity file, so a second launch only brings up the first.
-    // The name is the Flutter hub's too, so the two never run at once. The handle stays open for the life of the process.
+    // The handle stays open for the life of the process.
     let _single = unsafe { CreateMutexW(None, true, w!("Local\\dev.mkzk.manifold.hub")) };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         tray::show_running_hub();
@@ -88,7 +88,6 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     update::clean_up();
-    update::remove_flutter_leftovers();
     STARTED_HIDDEN.store(hidden, Ordering::Relaxed);
 
     // Without a frame Windows drops the shadow and the rounded corners unless asked for them.

@@ -10,7 +10,6 @@ use windows::Win32::System::SystemInformation::{ComputerNameDnsHostname, GetComp
 const IDENTITY_FILE: &str = "identity.key";
 const SEALED_PREFIX: &str = "dpapi:";
 
-// Same folder and file names as the Flutter hub, so switching hubs keeps the identity, pairings and shares.
 // Files are readable by programs running as the same user, so anything secret is sealed before it is written.
 #[derive(Clone)]
 pub struct Storage {
@@ -59,20 +58,13 @@ impl Storage {
         Identity { keys: self.load_keys(), name: computer_name() }
     }
 
-    // 1.0.0 of the Flutter hub wrote the key as plain hex.
     fn load_keys(&self) -> KeyPair {
         let stored = self.read(IDENTITY_FILE).map(|text| text.trim().to_string());
-        let private = match stored.as_deref() {
-            Some(text) if text.starts_with(SEALED_PREFIX) => from_hex(&text[SEALED_PREFIX.len()..]).and_then(|sealed| unprotect(&sealed)),
-            Some(text) => {
-                let plain = from_hex(text);
-                if let Some(key) = plain.as_ref().filter(|key| key.len() == KEY_LENGTH) {
-                    self.keep(key);
-                }
-                plain
-            }
-            None => None,
-        };
+        let private = stored
+            .as_deref()
+            .and_then(|text| text.strip_prefix(SEALED_PREFIX))
+            .and_then(from_hex)
+            .and_then(|sealed| unprotect(&sealed));
         match private.and_then(|key| <[u8; KEY_LENGTH]>::try_from(key).ok()) {
             Some(key) => KeyPair::from_private(key),
             None => {

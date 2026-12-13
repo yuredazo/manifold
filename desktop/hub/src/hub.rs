@@ -45,7 +45,6 @@ pub fn local_clock() -> String {
     format!("{:02}:{:02}", time.hour, time.minute)
 }
 
-// The same form the Flutter hub wrote to network.log, so one log reads the same across both hubs.
 fn local_timestamp() -> String {
     let time = system::local_time();
     format!(

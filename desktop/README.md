@@ -95,6 +95,6 @@ Not supported yet: the pointer is not drawn on the secure desktop, Ctrl+Alt+Del 
 
 ## Updates and files
 
-Settings checks GitHub for a newer release and can install it, as described in the [main README](../README.md#updates); the folder the app runs from must be writable. The hub replaced a Flutter app of the same name in 1.5.0 and reads its files, so pairings and shares carried over, and on its first start it deletes the Flutter build's files from its folder by name.
+Settings checks GitHub for a newer release and can install it, as described in the [main README](../README.md#updates); the folder the app runs from must be writable.
 
 Everything the app stores is in `%APPDATA%\Manifold`: the paired devices (`devices.txt`), the shares (`shares.json`), the Settings switches, a log of why links went down (`network.log`, newest lines kept), and the identity key (`identity.key`), encrypted with Windows data protection for the signed-in user. Other programs running as the same user can read the other files. Settings > About > Acknowledgements lists the open source parts and the Slint credit its licence asks for.

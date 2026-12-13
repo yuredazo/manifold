@@ -65,7 +65,6 @@ impl Device {
     }
 }
 
-// Same tab-separated file as the Flutter hub, so a Windows PC keeps its pairings when it switches hubs.
 pub struct DeviceBook {
     entries: Vec<Device>,
     save: Box<dyn FnMut(&str) + Send>,

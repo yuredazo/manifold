@@ -22,8 +22,6 @@ pub struct Release {
     sha256: String,
 }
 
-// The same steps as the Flutter hub's swap, so either hub can install the other: wait for the running hub to exit,
-// copy the new files over its folder, start it again.
 const SWAP_SCRIPT: &str = r#"param([int]$ProcessId, [string]$Staging, [string]$AppDir, [string]$Log)
 Wait-Process -Id $ProcessId -Timeout 60 -ErrorAction SilentlyContinue
 robocopy $Staging $AppDir /E /R:20 /W:1 /NFL /NDL /NJH /NJS /NP | Out-File -FilePath $Log -Encoding utf8
@@ -31,46 +29,12 @@ if ($LASTEXITCODE -ge 8) { Add-Content -Path $Log -Value "copy failed with code 
 Start-Process -FilePath (Join-Path $AppDir 'manifold_hub.exe') -WorkingDirectory $AppDir
 "#;
 
-// Files a Flutter build of the hub put next to its exe. An update copies the new files over that folder and deletes
-// nothing, so these stay behind; they are removed by name, and data only when it is Flutter's.
-const FLUTTER_FILES: &[&str] = &[
-    "d3dcompiler_47.dll",
-    "dynamic_color_plugin.dll",
-    "flutter_windows.dll",
-    "libEGL.dll",
-    "libGLESv2.dll",
-    "libmpv-2.dll",
-    "media_kit_libs_windows_video_plugin.dll",
-    "screen_retriever_windows_plugin.dll",
-    "spout_dx.lib",
-    "tray_manager_plugin.dll",
-    "url_launcher_windows_plugin.dll",
-    "vk_swiftshader.dll",
-    "vulkan-1.dll",
-    "window_manager_plugin.dll",
-    "zlib.dll",
-];
-
 fn install_dir() -> Option<PathBuf> {
     std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
 }
 
 fn work_dir() -> PathBuf {
     std::env::temp_dir().join("manifold-update")
-}
-
-pub fn remove_flutter_leftovers() {
-    let Some(dir) = install_dir() else { return };
-    if !dir.join("flutter_windows.dll").is_file() {
-        return;
-    }
-    for name in FLUTTER_FILES {
-        let _ = std::fs::remove_file(dir.join(name));
-    }
-    let data = dir.join("data");
-    if data.join("flutter_assets").is_dir() && data.join("icudtl.dat").is_file() {
-        let _ = std::fs::remove_dir_all(data);
-    }
 }
 
 pub fn clean_up() {

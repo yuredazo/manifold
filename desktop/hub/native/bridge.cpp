@@ -16,7 +16,6 @@
 #include "capture/window_capturer.h"
 #include "text.h"
 
-// Handle tags, kept identical to the Flutter runner's so a saved share means the same thing to either hub.
 namespace {
 
 constexpr int64_t kMonitorTag = int64_t{1} << 62;
