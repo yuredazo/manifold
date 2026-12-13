@@ -25,15 +25,12 @@ import dev.mkzk.manifold.hub.network.protocol.DeviceBook
 import dev.mkzk.manifold.hub.network.protocol.Identity
 import dev.mkzk.manifold.hub.network.protocol.KeyPair
 import dev.mkzk.manifold.hub.screen.ScreenShare
-import dev.mkzk.manifold.hub.update.SessionInstaller
-import dev.mkzk.manifold.hub.update.Updater
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
 
 private const val BOOK_KEY = "book"
 private const val PRIVATE_KEY = "private"
 private const val DEVICES_KEY = "devices"
-private const val CHECK_KEY = "update_check"
 private const val PROFILE_KEY = "stream_profile"
 private const val MUTED_KEY = "screen_muted"
 private const val CAMERA_LOCKED_KEY = "camera_locked"
@@ -44,7 +41,6 @@ private const val WALLPAPER_KEY = "wallpaper_colors"
 internal class HubGraph(app: Application) {
     val registry: Registry
     val network: Network
-    val updater: Updater
     val streamPreference: StreamPreference
     val screenShare: ScreenShare
     val cameraShare: CameraShare
@@ -71,14 +67,6 @@ internal class HubGraph(app: Application) {
             multicast = { wifi?.let { holdMulticast(it) } },
             profile = { streamPreference.profile.value },
             mobileInterfaces = app.getSystemService(ConnectivityManager::class.java)?.let(::watchMobileData) ?: { emptySet() },
-        )
-
-        val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
-        updater = Updater(
-            currentVersion = version,
-            installer = SessionInstaller(app),
-            checkOnLaunch = settings.getBoolean(CHECK_KEY, true),
-            saveCheckOnLaunch = { settings.edit().putBoolean(CHECK_KEY, it).apply() },
         )
 
         theme = ThemePreference(settings.getBoolean(WALLPAPER_KEY, true)) { settings.edit().putBoolean(WALLPAPER_KEY, it).apply() }

@@ -41,7 +41,6 @@ import dev.mkzk.manifold.hub.network.ui.DevicesScreen
 import dev.mkzk.manifold.hub.screen.ScreenShareAction
 import dev.mkzk.manifold.hub.settings.AcknowledgementsPage
 import dev.mkzk.manifold.hub.settings.SettingsScreen
-import dev.mkzk.manifold.hub.settings.UpdateAnnouncement
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -119,10 +118,9 @@ internal fun HubShell(
                     )
                     Tab.Apps -> AppsScreen(graph.registry, snapshot.apps, snapshot.pending, Modifier)
                     Tab.Devices -> DevicesScreen(network, graph.streamPreference, networkState, devices, Modifier)
-                    Tab.Settings -> SettingsScreen(graph.updater, graph.theme, notificationsOn, openNotificationSettings, openAcknowledgements = { acknowledgements = true }, Modifier)
+                    Tab.Settings -> SettingsScreen(graph.theme, notificationsOn, openNotificationSettings, openAcknowledgements = { acknowledgements = true }, Modifier)
                 }
             }
         }
     }
-    UpdateAnnouncement(graph.updater)
 }

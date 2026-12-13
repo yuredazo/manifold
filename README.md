@@ -102,11 +102,11 @@ Input from the phone reaches the PC as if typed there, so give control only to d
 
 ## Updates
 
-Settings has "Check for updates on launch", on by default, and a button to check now. A check is one request to `api.github.com/repos/yuredazo/manifold/releases/latest` (GitHub allows 60 anonymous requests an hour per IP address). Nothing is installed until you press Update.
+The Windows hub's Settings has "Check for updates on launch", on by default, and a button to check now. A check is one request to `api.github.com/repos/yuredazo/manifold/releases/latest` (GitHub allows 60 anonymous requests an hour per IP address). Nothing is installed until you press Update. The hub unpacks the zip, exits, copies the files over its own folder and starts again, so that folder has to be writable.
 
-The Android hub hands the downloaded APK to Android's installer, which asks you to confirm, and the first time to allow installs from Manifold. Android refuses an update signed with a different key, so a build you made yourself cannot be replaced from a release. The Windows hub unpacks the zip, exits, copies the files over its own folder and starts again, so that folder has to be writable.
+It refuses download links outside `github.com/yuredazo/manifold/releases/download/`, and ignores a file whose SHA-256 GitHub does not list or that does not match it. That proves the file is the one on the release, not who published it.
 
-Both hubs refuse download links outside `github.com/yuredazo/manifold/releases/download/`, and ignore a file whose SHA-256 GitHub does not list or that does not match it. That proves the file is the one on the release, not who published it.
+The Android hub does not update itself. Install a newer APK from the releases page over the old one. Android refuses an update signed with a different key, so a build you made yourself cannot be replaced by a release.
 
 ## Security
 

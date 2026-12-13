@@ -15,8 +15,6 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,34 +37,25 @@ import dev.mkzk.manifold.hub.ui.PageDivider
 import dev.mkzk.manifold.hub.ui.PageRow
 import dev.mkzk.manifold.hub.ui.PageSwitch
 import dev.mkzk.manifold.hub.ui.secondaryText
-import dev.mkzk.manifold.hub.update.Updater
 
 private const val REPO = "https://github.com/yuredazo/manifold"
 
 @Composable
-internal fun SettingsScreen(updater: Updater, theme: ThemePreference, notificationsOn: Boolean, openNotificationSettings: () -> Unit, openAcknowledgements: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SettingsScreen(theme: ThemePreference, notificationsOn: Boolean, openNotificationSettings: () -> Unit, openAcknowledgements: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val open = { url: String -> runCatching { uri.openUri(url) } }
     val version = remember(context) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     }
-    val checkOnLaunch by updater.checkOnLaunch.collectAsStateWithLifecycle()
     val wallpaperColors by theme.wallpaperColors.collectAsStateWithLifecycle()
-    val (updateText, updateTone) = updateValue(updater)
     var aboutSheet by rememberSaveable { mutableStateOf(false) }
-    var updateSheet by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         ManifoldTile(version, onOpen = { aboutSheet = true })
-        PageCard {
-            PageRow(stringResource(R.string.update_title), Icons.Outlined.SystemUpdate, onClick = { updateSheet = true }, value = updateText, valueColor = updateTone)
-            PageDivider()
-            PageSwitch(stringResource(R.string.update_on_launch), Icons.Outlined.Refresh, checkOnLaunch, onChange = updater::setCheckOnLaunch)
-        }
         PageCard {
             PageRow(
                 stringResource(R.string.settings_notifications),
@@ -94,5 +83,4 @@ internal fun SettingsScreen(updater: Updater, theme: ThemePreference, notificati
         Text(stringResource(R.string.settings_footer, version), style = MaterialTheme.typography.bodySmall, color = secondaryText(), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
     if (aboutSheet) AboutSheet(version, onDismiss = { aboutSheet = false })
-    if (updateSheet) UpdateSheet(updater, onDismiss = { updateSheet = false })
 }

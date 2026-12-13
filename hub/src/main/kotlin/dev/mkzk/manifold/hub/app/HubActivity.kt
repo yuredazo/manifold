@@ -38,7 +38,6 @@ class HubActivity : ComponentActivity() {
         if (needsPermission && savedInstanceState == null) askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         val graph = hubGraph
-        graph.updater.checkOnLaunchIfWanted()
         NetworkService.restore(this)
 
         setContent {
