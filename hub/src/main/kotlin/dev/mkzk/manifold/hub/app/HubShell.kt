@@ -49,6 +49,7 @@ import dev.mkzk.manifold.hub.settings.SettingsPage
 import dev.mkzk.manifold.hub.ui.Gutter
 import dev.mkzk.manifold.hub.ui.Zinc50
 import dev.mkzk.manifold.hub.ui.Zinc950
+import dev.mkzk.manifold.hub.ui.pillSpring
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 

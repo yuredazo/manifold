@@ -1,5 +1,6 @@
 package dev.mkzk.manifold.hub.ui
 
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -43,3 +44,8 @@ internal fun outfit(size: Int, weight: FontWeight = FontWeight.Normal, color: Co
     lineHeight = (size * 1.4f).sp,
     lineBreak = if (balanced) BalancedLines else LineBreak.Paragraph,
 )
+
+private const val PILL_DAMPING = 0.82f
+private const val PILL_STIFFNESS = 340f
+
+internal fun <T> pillSpring() = spring<T>(dampingRatio = PILL_DAMPING, stiffness = PILL_STIFFNESS)

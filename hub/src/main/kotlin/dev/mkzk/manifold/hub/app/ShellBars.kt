@@ -1,6 +1,5 @@
 package dev.mkzk.manifold.hub.app
 
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -39,6 +38,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Settings
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.ui.Gutter
+import dev.mkzk.manifold.hub.ui.pillSpring
 import dev.mkzk.manifold.hub.ui.TextSecondary
 import dev.mkzk.manifold.hub.ui.Zinc200
 import dev.mkzk.manifold.hub.ui.Zinc50
@@ -55,10 +55,6 @@ internal val TopBarHeight = 56.dp
 internal val TabBarHeight = 56.dp
 private val TitleSlide = 16.dp
 private const val PILL_STRETCH = 0.16f
-private const val PILL_DAMPING = 0.82f
-private const val PILL_STIFFNESS = 340f
-
-internal fun <T> pillSpring() = spring<T>(dampingRatio = PILL_DAMPING, stiffness = PILL_STIFFNESS)
 
 private fun PagerState.position() = currentPage + currentPageOffsetFraction
 
