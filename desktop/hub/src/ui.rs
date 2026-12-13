@@ -67,7 +67,7 @@ fn kind_index(kind: ShareKind) -> i32 {
         ShareKind::Window => 0,
         ShareKind::Display => 1,
         ShareKind::Camera => 2,
-        ShareKind::Spout => 3,
+        ShareKind::Spout | ShareKind::Lantern => 3,
     }
 }
 
@@ -135,6 +135,8 @@ fn choice_detail(choice: &Shareable) -> String {
         ShareKind::Display => format!("{} x {}{}", choice.width, choice.height, if choice.primary { " · main display" } else { "" }),
         ShareKind::Camera => format!("Camera · {} x {}", choice.width, choice.height),
         ShareKind::Spout => format!("Spout · {} x {}", choice.width, choice.height),
+        ShareKind::Lantern if choice.width > 0 => format!("Lantern · {} x {}", choice.width, choice.height),
+        ShareKind::Lantern => "Lantern".into(),
         ShareKind::Window => choice.process.clone(),
     }
 }

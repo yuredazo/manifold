@@ -927,7 +927,7 @@ component DeviceSheet inherits Page {
                 toggled(on) => { Ui.set-clipboard(Ui.device.key, on); }
             }
             if !Ui.linux: SwitchTile { divided: true; icon: @image-url("icons/camera.svg"); title: "Cameras"; on: Ui.device.send-camera; toggled(on) => { Ui.set-send-camera(Ui.device.key, on); } }
-            if !Ui.linux: SwitchTile { divided: true; icon: @image-url("icons/layers.svg"); title: "Spout senders"; on: Ui.device.send-spout; toggled(on) => { Ui.set-send-spout(Ui.device.key, on); } }
+            if !Ui.linux: SwitchTile { divided: true; icon: @image-url("icons/layers.svg"); title: "Spout and Lantern senders"; on: Ui.device.send-spout; toggled(on) => { Ui.set-send-spout(Ui.device.key, on); } }
         }
         for line in Ui.device.refused: Text { x: 4px; text: line; color: Theme.error; font-size: 12px; wrap: word-wrap; }
     }
@@ -1088,7 +1088,7 @@ component PickerSheet inherits Page {
             SwitchTile { divided: true; enabled: Ui.with-picture; icon: @image-url("icons/volume.svg"); title: "Share its sound"; detail: Ui.linux ? "The PC's sound, also for a window" : "App sound, or the PC's for a display"; on: Ui.with-audio; toggled(on) => { Ui.with-audio = on; } }
             if !Ui.linux: SwitchTile { divided: true; enabled: Ui.with-picture; icon: @image-url("icons/app-window.svg"); title: "Hide the title bar"; detail: "Windows only, not custom title bars"; on: Ui.without-frame; toggled(on) => { Ui.without-frame = on; } }
             SwitchTile { divided: true; enabled: Ui.with-picture; icon: @image-url("icons/mouse-pointer-2.svg"); title: "Show the pointer"; on: Ui.with-cursor; toggled(on) => { Ui.with-cursor = on; } }
-            if !Ui.linux: SwitchTile { divided: true; enabled: Ui.with-picture; icon: @image-url("icons/eye.svg"); title: "Keep transparency"; detail: "Spout only, doubles the picture sent"; on: Ui.with-alpha; toggled(on) => { Ui.with-alpha = on; } }
+            if !Ui.linux: SwitchTile { divided: true; enabled: Ui.with-picture; icon: @image-url("icons/eye.svg"); title: "Keep transparency"; detail: "Spout and Lantern only, doubles the picture sent"; on: Ui.with-alpha; toggled(on) => { Ui.with-alpha = on; } }
             Tile {
                 divided: true;
                 enabled: Ui.with-picture;

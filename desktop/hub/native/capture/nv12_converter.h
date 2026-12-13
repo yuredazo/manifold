@@ -12,9 +12,11 @@ bool CreateCaptureDevice(Microsoft::WRL::ComPtr<ID3D11Device>& device, Microsoft
 
 // Scales a picture into a fixed output size with black bars and reads it back as tightly packed NV12. With `alpha` the frame is
 // twice as tall: the colour (premultiplied) in the top half and the picture's alpha as grey in the bottom half.
+// A `premultiplied` source always goes through the shader pass, which also keeps RGBA input away from the video processor.
 class Nv12Converter {
  public:
-  bool Open(ID3D11Device* device, ID3D11DeviceContext* context, int out_width, int out_height, int frame_rate, bool alpha = false);
+  bool Open(ID3D11Device* device, ID3D11DeviceContext* context, int out_width, int out_height, int frame_rate, bool alpha = false,
+            bool premultiplied = false);
   void Close();
 
   bool Convert(ID3D11Texture2D* source, int width, int height, std::vector<uint8_t>& packed);
@@ -23,7 +25,7 @@ class Nv12Converter {
 
  private:
   bool EnsureProcessor(int width, int height);
-  bool OpenAlphaPass();
+  bool OpenAlphaPass(bool premultiplied);
   bool SplitAlpha(ID3D11Texture2D* source, int width, int height);
   bool ScaleInto(ID3D11VideoProcessorInputView* input, int width, int height, int half);
   bool ViewOf(ID3D11Texture2D* picture, Microsoft::WRL::ComPtr<ID3D11VideoProcessorInputView>& view);

@@ -80,7 +80,7 @@ impl Backend {
                     device: String::new(),
                 })
                 .collect(),
-            ShareKind::Camera | ShareKind::Spout => vec![],
+            ShareKind::Camera | ShareKind::Spout | ShareKind::Lantern => vec![],
         }
     }
 

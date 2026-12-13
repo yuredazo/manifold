@@ -14,6 +14,7 @@ const NATIVE: &[&str] = &[
     "native/capture/frame_pump.cpp",
     "native/capture/nv12_converter.cpp",
     "native/capture/spout_capturer.cpp",
+    "native/capture/lantern_capturer.cpp",
     "native/audio/app_audio_capturer.cpp",
     "native/encode/h264_encoder.cpp",
     "native/encode/aac_encoder.cpp",

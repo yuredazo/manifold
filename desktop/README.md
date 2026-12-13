@@ -1,6 +1,6 @@
 # Manifold hub for Windows and Linux
 
-The desktop hub pairs with the Manifold hub on an Android phone. On Windows it plays the feeds a paired device shares, each in its own window, and shares windows, displays, cameras and Spout senders of this PC. On Linux it shares windows and displays and takes remote control from a phone (see [Linux](#linux)). It is one Rust executable with a [Slint](https://slint.dev) interface.
+The desktop hub pairs with the Manifold hub on an Android phone. On Windows it plays the feeds a paired device shares, each in its own window, and shares windows, displays, cameras, and Spout and Lantern senders of this PC. On Linux it shares windows and displays and takes remote control from a phone (see [Linux](#linux)). It is one Rust executable with a [Slint](https://slint.dev) interface.
 
 The protocol is described in [NETWORK.md](../docs/NETWORK.md) and the code in [ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 
@@ -46,7 +46,7 @@ Click a paired device to open its settings. All switches start off:
 | Show its feeds here | What the device shares appears on the Watch page. |
 | Windows and displays | The device can watch the windows and displays you share. |
 | Cameras | The device can watch cameras you share, and its feed list shows them. Separate from the windows switch. |
-| Spout senders | The device can watch Spout senders you share. Separate from the other two. |
+| Spout and Lantern senders | The device can watch Spout and Lantern senders you share. Separate from the other two. |
 | Control PC | The device can control the windows and displays it watches (needs "Windows and displays"). |
 | Share clipboard | While the device controls a share, text copied on either side can be pasted on the other, up to 64 KB (needs "Control PC"). On Linux only the device's copies arrive for now. |
 
@@ -60,7 +60,7 @@ Pictures are decoded by the H.264 decoder that ships with Windows, on the graphi
 
 ## Sharing
 
-On the Share page, "Share a window, display or camera" opens a picker with the open windows, the connected displays, and the available cameras and Spout senders.
+On the Share page, "Share a window, display or camera" opens a picker with the open windows, the connected displays, and the available cameras, and Spout and Lantern senders.
 
 - A window is shared with its application's sound, if Windows allows it. A display is shared with everything the PC plays except Manifold.
 - "Share the picture", switched off, shares only the sound of a window or of the whole PC. Such a feed is named `<title> (sound)`, or `PC sound` for a display.
@@ -69,6 +69,7 @@ On the Share page, "Share a window, display or camera" opens a picker with the o
 - The frame rate is 30 unless set to 24, 45 or 60.
 - Cameras are shared without sound and are hidden from the picker until "Offer cameras" is on in Settings; switching it off withdraws any that are shared. Windows must allow desktop apps to use the camera.
 - Programs that output through Spout (TouchDesigner, Resolume, VTube Studio and others) appear as Spout senders, without sound. "Keep transparency", on by default, sends their alpha too.
+- Programs that output through [Lantern](https://github.com/yuredazo/lantern) appear as Lantern senders, without sound. "Keep transparency" works for them as for Spout.
 
 A source is captured only while a device watches it. Windows 11 draws a yellow outline around a captured window or display, and the hub asks Windows to leave it off; earlier versions keep it.
 

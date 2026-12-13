@@ -2740,6 +2740,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lantern"
+version = "0.1.0"
+source = "git+https://github.com/yuredazo/lantern?rev=52e659c20fbfe6814e2db105d122e23c4abfb377#52e659c20fbfe6814e2db105d122e23c4abfb377"
+dependencies = [
+ "windows",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2957,6 +2965,7 @@ dependencies = [
  "embed-resource",
  "evdev",
  "ffmpeg-next",
+ "lantern",
  "libc",
  "libpulse-binding",
  "libpulse-simple-binding",

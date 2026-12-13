@@ -1028,6 +1028,7 @@ fn share_detail(window: &crate::sharing::SharedWindow) -> String {
         ShareKind::Display => vec![],
         ShareKind::Camera => vec!["Camera".into()],
         ShareKind::Spout => vec!["Spout".into()],
+        ShareKind::Lantern => vec!["Lantern".into()],
         ShareKind::Window => vec![window.process.clone()],
     };
     if window.sound_only {
@@ -1037,10 +1038,10 @@ fn share_detail(window: &crate::sharing::SharedWindow) -> String {
             parts.push("sound".into());
         }
         parts.push(format!("{} fps", window.frame_rate));
-        if window.kind == ShareKind::Spout && window.with_alpha {
+        if window.with_alpha {
             parts.push("transparent".into());
         }
-        if !window.show_cursor && window.kind != ShareKind::Camera && window.kind != ShareKind::Spout {
+        if !window.show_cursor && !matches!(window.kind, ShareKind::Camera | ShareKind::Spout | ShareKind::Lantern) {
             parts.push("no pointer".into());
         }
         if window.hide_frame {
@@ -1051,7 +1052,7 @@ fn share_detail(window: &crate::sharing::SharedWindow) -> String {
         ShareKind::Window => "window",
         ShareKind::Display => "display",
         ShareKind::Camera => "camera",
-        ShareKind::Spout => "sender",
+        ShareKind::Spout | ShareKind::Lantern => "sender",
     };
     parts.push(match (window.present(), window.watchers.len()) {
         (false, _) => format!("waiting for the {kind}"),

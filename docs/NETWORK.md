@@ -182,6 +182,8 @@ A camera is read through Media Foundation in the mode closest to the size asked 
 
 A Spout sender is read with the Spout 2.007.017 `SpoutDX` receiver, picture only, polled 60 times a second and encoded at most 30 times a second. Each new texture is copied on the GPU and converted on the same video processor as window capture. Only senders that share a GPU texture work: memory-share mode has no texture, and a sender on another graphics adapter than the default cannot be opened. Textures other than 8-bit BGRA or RGBA are untried. With Transparency on, the default, the texture is rendered through a pixel shader into two copies, color times alpha and alpha as grey, and the video processor scales each into its half of one NV12 frame, with transparent bars around a fitted picture. Senders are assumed to write straight alpha, since Spout's `SendImage` takes BGRA. A Spout capture has one picture size, so a second watcher asking for the other kind of picture is refused as busy.
 
+A Lantern sender is read with the [Lantern](https://github.com/yuredazo/lantern) receiver on the hub's own Direct3D 11 device, picture only, polled 60 times a second. Lantern frames are 8-bit RGBA with premultiplied alpha, so they always go through the pixel shader pass, which keeps their color as it is, and alpha is added as grey only with Transparency on. The sender must draw on the same graphics adapter as the hub. Lantern lists senders by name only, so the hub opens each new sender once to read its size from the shared textures.
+
 The Linux hub grabs X11 with MIT-SHM, converts with swscale and encodes with NVENC or x264; see [desktop/README.md](../desktop/README.md#linux).
 
 ## Measurements

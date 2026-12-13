@@ -15,6 +15,7 @@ sha2 = "0.11.1"
 slint = { version = "1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-2", "unstable-winit-030"] }
 
 [target.'cfg(windows)'.dependencies]
+lantern = { git = "https://github.com/yuredazo/lantern", rev = "52e659c20fbfe6814e2db105d122e23c4abfb377" }
 vigem-client = { version = "=0.1.4", features = ["unstable_xtarget_notification"] }
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",

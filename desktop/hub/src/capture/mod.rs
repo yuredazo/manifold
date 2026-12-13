@@ -18,12 +18,13 @@ pub enum ShareKind {
     Display,
     Camera,
     Spout,
+    Lantern,
 }
 
 #[derive(Clone, Debug)]
 pub struct Shareable {
     pub handle: i64,
-    // The device name, such as \\.\DISPLAY1, for a display, the camera's name for a camera, and the sender's name for Spout.
+    // The device name, such as \\.\DISPLAY1, for a display, the camera's name for a camera, and the sender's name for Spout and Lantern.
     pub title: String,
     pub process: String,
     pub window_class: String,
@@ -36,7 +37,7 @@ pub struct Shareable {
 
 impl Shareable {
     pub fn picture_only(&self) -> bool {
-        matches!(self.kind, ShareKind::Camera | ShareKind::Spout)
+        matches!(self.kind, ShareKind::Camera | ShareKind::Spout | ShareKind::Lantern)
     }
 
     pub fn label(&self) -> String {

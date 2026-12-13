@@ -18,7 +18,7 @@ bool CreateCaptureDevice(ComPtr<ID3D11Device>& device, ComPtr<ID3D11DeviceContex
 
 namespace {
 
-// The colour is written premultiplied, which is what Android treats frames as.
+// The colour is written premultiplied, which is what Android treats frames as. `premultiplied` is for sources that already are.
 constexpr char kSplitShader[] = R"(
 Texture2D source : register(t0);
 SamplerState linear_clamp : register(s0);
@@ -30,18 +30,26 @@ Vertex vs(uint id : SV_VertexID) {
   return v;
 }
 struct Split { float4 color : SV_Target0; float4 grey : SV_Target1; };
+Split split(float3 color, float alpha) {
+  Split s;
+  s.color = float4(color, 1);
+  s.grey = float4(alpha, alpha, alpha, 1);
+  return s;
+}
 Split ps(Vertex v) {
   float4 pixel = source.Sample(linear_clamp, v.uv);
-  Split s;
-  s.color = float4(pixel.rgb * pixel.a, 1);
-  s.grey = float4(pixel.a, pixel.a, pixel.a, 1);
-  return s;
+  return split(pixel.rgb * pixel.a, pixel.a);
+}
+Split premultiplied(Vertex v) {
+  float4 pixel = source.Sample(linear_clamp, v.uv);
+  return split(pixel.rgb, pixel.a);
 }
 )";
 
 }  // namespace
 
-bool Nv12Converter::Open(ID3D11Device* device, ID3D11DeviceContext* context, int out_width, int out_height, int frame_rate, bool alpha) {
+bool Nv12Converter::Open(ID3D11Device* device, ID3D11DeviceContext* context, int out_width, int out_height, int frame_rate, bool alpha,
+                         bool premultiplied) {
   Close();
   device_ = device;
   context_ = context;
@@ -66,13 +74,14 @@ bool Nv12Converter::Open(ID3D11Device* device, ID3D11DeviceContext* context, int
   description.BindFlags = 0;
   description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
   if (FAILED(device_->CreateTexture2D(&description, nullptr, &staging_))) return false;
-  return !alpha || OpenAlphaPass();
+  return !(alpha || premultiplied) || OpenAlphaPass(premultiplied);
 }
 
-bool Nv12Converter::OpenAlphaPass() {
+bool Nv12Converter::OpenAlphaPass(bool premultiplied) {
   ComPtr<ID3DBlob> vertex_code, pixel_code, errors;
+  const char* pixel_entry = premultiplied ? "premultiplied" : "ps";
   if (FAILED(D3DCompile(kSplitShader, sizeof(kSplitShader) - 1, nullptr, nullptr, nullptr, "vs", "vs_4_0", 0, 0, &vertex_code, &errors)) ||
-      FAILED(D3DCompile(kSplitShader, sizeof(kSplitShader) - 1, nullptr, nullptr, nullptr, "ps", "ps_4_0", 0, 0, &pixel_code, &errors))) {
+      FAILED(D3DCompile(kSplitShader, sizeof(kSplitShader) - 1, nullptr, nullptr, nullptr, pixel_entry, "ps_4_0", 0, 0, &pixel_code, &errors))) {
     return false;
   }
   if (FAILED(device_->CreateVertexShader(vertex_code->GetBufferPointer(), vertex_code->GetBufferSize(), nullptr, &split_vertex_)) ||
@@ -223,8 +232,9 @@ bool Nv12Converter::ScaleInto(ID3D11VideoProcessorInputView* input, int width, i
 
 bool Nv12Converter::Convert(ID3D11Texture2D* source, int width, int height, std::vector<uint8_t>& packed) {
   if (!device_ || !EnsureProcessor(width, height)) return false;
-  if (frame_height_ != out_height_) {
-    if (!SplitAlpha(source, width, height) || !ScaleInto(color_input_.Get(), width, height, 0) || !ScaleInto(grey_input_.Get(), width, height, 1)) return false;
+  if (split_pixel_) {
+    if (!SplitAlpha(source, width, height) || !ScaleInto(color_input_.Get(), width, height, 0)) return false;
+    if (frame_height_ != out_height_ && !ScaleInto(grey_input_.Get(), width, height, 1)) return false;
   } else {
     ComPtr<ID3D11VideoProcessorInputView> input;
     if (!ViewOf(source, input) || !ScaleInto(input.Get(), width, height, 0)) return false;

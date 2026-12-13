@@ -164,7 +164,7 @@ fn find_window<'a>(share: &SharedWindow, candidates: &[&'a Shareable]) -> Option
 fn find_share<'a>(share: &SharedWindow, open: &[&'a Shareable]) -> Option<&'a Shareable> {
     let candidates: Vec<&Shareable> = open.iter().filter(|entry| entry.kind == share.kind).copied().collect();
     match share.kind {
-        ShareKind::Display | ShareKind::Spout => candidates.into_iter().find(|entry| entry.title == share.title),
+        ShareKind::Display | ShareKind::Spout | ShareKind::Lantern => candidates.into_iter().find(|entry| entry.title == share.title),
         ShareKind::Camera => candidates
             .iter()
             .find(|entry| entry.device == share.device)
@@ -189,8 +189,8 @@ fn encode_shares(shares: &[SharedWindow]) -> String {
                 entry.insert("camera".into(), json!(true));
                 entry.insert("device".into(), json!(window.device));
             }
-            if window.kind == ShareKind::Spout {
-                entry.insert("spout".into(), json!(true));
+            if matches!(window.kind, ShareKind::Spout | ShareKind::Lantern) {
+                entry.insert(if window.kind == ShareKind::Spout { "spout" } else { "lantern" }.into(), json!(true));
                 if !window.with_alpha {
                     entry.insert("alpha".into(), json!(false));
                 }
@@ -235,22 +235,26 @@ fn decode_shares(text: Option<&str>) -> Vec<SharedWindow> {
         }
         let camera = flag("camera") == Some(true);
         let spout = !camera && flag("spout") == Some(true);
-        let sound_only = flag("soundOnly") == Some(true) && !camera && !spout;
+        let lantern = !camera && !spout && flag("lantern") == Some(true);
+        let gpu = spout || lantern;
+        let sound_only = flag("soundOnly") == Some(true) && !camera && !gpu;
         let kind = if camera {
             ShareKind::Camera
         } else if spout {
             ShareKind::Spout
+        } else if lantern {
+            ShareKind::Lantern
         } else if flag("display") == Some(true) {
             ShareKind::Display
         } else {
             ShareKind::Window
         };
         let fps = entry.get("fps").and_then(Value::as_i64).map(|fps| fps as i32).filter(|fps| SHARE_FRAME_RATES.contains(fps));
-        let mut window = SharedWindow::new(name, title, process, window_class, (flag("audio") == Some(true) || sound_only) && !camera && !spout, kind);
+        let mut window = SharedWindow::new(name, title, process, window_class, (flag("audio") == Some(true) || sound_only) && !camera && !gpu, kind);
         window.sound_only = sound_only;
         window.show_cursor = flag("cursor") != Some(false);
         window.hide_frame = kind == ShareKind::Window && flag("titleBar") == Some(false);
-        window.with_alpha = spout && flag("alpha") != Some(false);
+        window.with_alpha = gpu && flag("alpha") != Some(false);
         window.frame_rate = if !camera && !sound_only { fps.unwrap_or(DEFAULT_FPS as i32) } else { DEFAULT_FPS as i32 };
         window.device = device.unwrap_or_default();
         shares.push(window);
@@ -479,7 +483,7 @@ impl Sharing {
     fn allowed(window: &SharedWindow, device: &Device) -> bool {
         match window.kind {
             ShareKind::Camera => device.send_camera,
-            ShareKind::Spout => device.send_spout,
+            ShareKind::Spout | ShareKind::Lantern => device.send_spout,
             ShareKind::Window | ShareKind::Display => device.send,
         }
     }
@@ -560,7 +564,7 @@ impl Sharing {
     }
 
     pub fn list_for_picker(&self) {
-        let mut kinds = vec![ShareKind::Display, ShareKind::Spout];
+        let mut kinds = vec![ShareKind::Display, ShareKind::Spout, ShareKind::Lantern];
         if self.offer_cameras {
             kinds.push(ShareKind::Camera);
         }
@@ -682,7 +686,7 @@ impl Sharing {
         entry.sound_only = sound_alone;
         entry.show_cursor = options.show_cursor;
         entry.hide_frame = window.kind == ShareKind::Window && options.hide_frame;
-        entry.with_alpha = window.kind == ShareKind::Spout && options.alpha;
+        entry.with_alpha = matches!(window.kind, ShareKind::Spout | ShareKind::Lantern) && options.alpha;
         entry.frame_rate = if window.kind == ShareKind::Camera || sound_alone { DEFAULT_FPS as i32 } else { options.frame_rate };
         entry.device = window.device.clone();
         entry.seen_title = base;
@@ -750,7 +754,7 @@ impl Sharing {
         window.stream_height = (request.height as i32).clamp(MIN_SIZE, max_height);
         let device = match window.kind {
             ShareKind::Camera => window.device.clone(),
-            ShareKind::Spout => window.title.clone(),
+            ShareKind::Spout | ShareKind::Lantern => window.title.clone(),
             _ => String::new(),
         };
         self.capture.start(StartRequest {
@@ -789,6 +793,7 @@ impl Sharing {
                 format!("Windows would not open \"{feed}\". Another app may be using it, or camera access for desktop apps is off in Windows settings.")
             }
             ShareKind::Spout => format!("Spout would not hand over \"{feed}\". The program may have stopped sending, or it draws on another graphics card."),
+            ShareKind::Lantern => format!("Lantern would not hand over \"{feed}\". The program may have stopped sending, or it draws on another graphics card."),
             _ => format!("Windows would not let \"{feed}\" be captured. It may be protected, or minimized to nothing."),
         });
         self.touched(endpoint);
@@ -927,4 +932,66 @@ impl Sharing {
 // The capturers count in 100 ns, the wire in 90 kHz.
 fn ticks(timestamp: i64) -> i32 {
     (timestamp * 9 / 1000) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lantern_share(alpha: bool) -> SharedWindow {
+        let mut share = SharedWindow::new("Model".into(), "Amayadori".into(), String::new(), String::new(), false, ShareKind::Lantern);
+        share.with_alpha = alpha;
+        share
+    }
+
+    #[test]
+    fn a_lantern_share_comes_back_as_lantern_with_its_transparency() {
+        for alpha in [true, false] {
+            let loaded = decode_shares(Some(&encode_shares(&[lantern_share(alpha)])));
+            assert_eq!(loaded.len(), 1);
+            assert_eq!(loaded[0].kind, ShareKind::Lantern);
+            assert_eq!(loaded[0].title, "Amayadori");
+            assert_eq!(loaded[0].with_alpha, alpha);
+            assert!(!loaded[0].with_audio);
+        }
+    }
+
+    #[test]
+    fn a_saved_lantern_share_never_asks_for_sound() {
+        let text = r#"[{"name":"Model","title":"Amayadori","process":"","class":"","audio":true,"soundOnly":true,"lantern":true}]"#;
+        let loaded = decode_shares(Some(text));
+        assert_eq!(loaded[0].kind, ShareKind::Lantern);
+        assert!(!loaded[0].with_audio && !loaded[0].sound_only);
+    }
+
+    #[test]
+    fn a_lantern_sender_is_found_again_by_its_name_only() {
+        let share = lantern_share(true);
+        let listed = |title: &str, kind: ShareKind| Shareable {
+            handle: 1,
+            title: title.into(),
+            process: String::new(),
+            window_class: String::new(),
+            width: 0,
+            height: 0,
+            kind,
+            primary: false,
+            device: String::new(),
+        };
+        let spout = listed("Amayadori", ShareKind::Spout);
+        let other = listed("Other", ShareKind::Lantern);
+        let same = listed("Amayadori", ShareKind::Lantern);
+        assert!(find_share(&share, &[&spout, &other]).is_none());
+        assert_eq!(find_share(&share, &[&spout, &other, &same]).map(|entry| entry.kind), Some(ShareKind::Lantern));
+    }
+
+    #[test]
+    fn lantern_senders_go_only_to_devices_allowed_gpu_senders() {
+        let share = lantern_share(false);
+        let allowed = Device { send_spout: true, ..Device::default() };
+        let windows_only = Device { send: true, send_camera: true, ..Device::default() };
+        assert!(Sharing::allowed(&share, &allowed));
+        assert!(!Sharing::allowed(&share, &windows_only));
+        assert!(!Sharing::controllable(&share, &Device { control: true, ..allowed }));
+    }
 }

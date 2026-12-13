@@ -11,6 +11,7 @@
 #include "audio/app_audio_capturer.h"
 #include "capture/camera_capturer.h"
 #include "capture/frame_pump.h"
+#include "capture/lantern_capturer.h"
 #include "capture/spout_capturer.h"
 #include "capture/window_capturer.h"
 #include "text.h"
@@ -21,10 +22,12 @@ namespace {
 constexpr int64_t kMonitorTag = int64_t{1} << 62;
 constexpr int64_t kCameraTag = int64_t{1} << 61;
 constexpr int64_t kSpoutTag = int64_t{1} << 60;
+constexpr int64_t kLanternTag = int64_t{1} << 59;
 
 bool IsMonitor(int64_t handle) { return (handle & kMonitorTag) != 0; }
 bool IsCamera(int64_t handle) { return (handle & kCameraTag) != 0 && !IsMonitor(handle); }
 bool IsSpout(int64_t handle) { return (handle & kSpoutTag) != 0 && !IsMonitor(handle) && !IsCamera(handle); }
+bool IsLantern(int64_t handle) { return (handle & kLanternTag) != 0 && !IsMonitor(handle) && !IsCamera(handle) && !IsSpout(handle); }
 HWND ToWindow(int64_t handle) { return reinterpret_cast<HWND>(static_cast<intptr_t>(handle)); }
 HMONITOR ToMonitor(int64_t handle) { return reinterpret_cast<HMONITOR>(static_cast<intptr_t>(handle & ~kMonitorTag)); }
 
@@ -225,6 +228,8 @@ void capture_set_sinks(VideoSink video, AudioSink audio, ClosedSink closed) {
   closed_sink = closed;
 }
 
+void capture_set_lantern(LanternCalls calls) { SetLanternCalls(calls); }
+
 void capture_list_windows(EntrySink sink, void* context) {
   Listing listing{sink, context};
   EnumWindows(CollectWindow, reinterpret_cast<LPARAM>(&listing));
@@ -274,6 +279,13 @@ int32_t capture_start(const StartRequest* request) {
     session->video = std::move(capturer);
   } else if (IsSpout(request->handle)) {
     auto capturer = std::make_unique<SpoutCapturer>();
+    if (!capturer->Start(device, request->width, request->height, request->bitrate_kbps, epoch, VideoOf(request->handle),
+                         ClosedOf(request->handle), request->alpha != 0, FrameRateOf(request->fps))) {
+      return 0;
+    }
+    session->video = std::move(capturer);
+  } else if (IsLantern(request->handle)) {
+    auto capturer = std::make_unique<LanternCapturer>();
     if (!capturer->Start(device, request->width, request->height, request->bitrate_kbps, epoch, VideoOf(request->handle),
                          ClosedOf(request->handle), request->alpha != 0, FrameRateOf(request->fps))) {
       return 0;
