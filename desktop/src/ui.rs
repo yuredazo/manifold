@@ -1,5 +1,5 @@
 use crate::capture::{ShareKind, Shareable};
-use crate::hub::{Command, DeviceView, Input, Pairing, PublicAddress, Snapshot, UpdateState};
+use crate::hub::{Command, DeviceView, Input, Pairing, PublicAddress, Snapshot};
 use crate::sharing::ShareOptions;
 use crate::{AppWindow, Choice, ControllerRow, DeviceDetail, FeedRow, Ui, NearbyRow, PairedRow, ShareRow, WatchGroup};
 use manifold_protocol::stream::StreamProfile;
@@ -269,7 +269,6 @@ pub fn apply(app: &AppWindow, snapshot: Snapshot) {
     hub.set_offer_cameras(snapshot.offer_cameras);
     hub.set_autostart(snapshot.autostart);
     hub.set_close_to_tray(snapshot.close_to_tray);
-    hub.set_check_on_launch(snapshot.check_on_launch);
     hub.set_run_as_admin(snapshot.run_as_admin);
     hub.set_repaint(snapshot.repaint as i32);
     hub.set_secure_desktop(snapshot.secure_desktop);
@@ -280,30 +279,6 @@ pub fn apply(app: &AppWindow, snapshot: Snapshot) {
         (false, None, true) => "Switch off and on to update the service",
         (false, None, false) => "Programs you run could answer UAC prompts too",
     }));
-    let (title, detail, action, failed) = match &snapshot.update {
-        UpdateState::Idle => ("Not checked yet".to_string(), String::new(), "Check now", false),
-        UpdateState::Checking => ("Checking for updates".into(), String::new(), "", false),
-        UpdateState::UpToDate(at) => ("Up to date".into(), format!("Checked at {at}"), "Check again", false),
-        UpdateState::Available(release) => (format!("Version {} is available", release.version), "Manifold restarts to finish".into(), "Update", false),
-        UpdateState::Downloading(release, fraction) => (
-            format!("Downloading {}", release.version),
-            fraction.map(|value| format!("{}%", (value * 100.0).round())).unwrap_or_default(),
-            "",
-            false,
-        ),
-        UpdateState::Failed(message) => ("Update check failed".into(), message.clone(), "Try again", true),
-        UpdateState::InstallFailed(message) => ("Update failed".into(), message.clone(), "Try again", true),
-    };
-    hub.set_update_title(text(title));
-    hub.set_update_detail(text(detail));
-    hub.set_update_action(text(action));
-    hub.set_update_failed(failed);
-    hub.set_update_ready(matches!(snapshot.update, UpdateState::Available(_)));
-    hub.set_update_page(text(match &snapshot.update {
-        UpdateState::Available(release) => release.page.clone(),
-        _ => String::new(),
-    }));
-
     SHOWN.with_borrow_mut(|shown| {
         let detail = device_detail(snapshot.devices.iter().find(|device| device.key == shown.device));
         if hub.get_device() != detail {
@@ -380,7 +355,6 @@ pub fn bind(app: &AppWindow, out: Sender<Input>) {
     on!(on_set_autostart, |on| Command::SetAutostart(on));
     on!(on_set_close_to_tray, |on| Command::SetCloseToTray(on));
     on!(on_set_offer_cameras, |on| Command::SetOfferCameras(on));
-    on!(on_set_check_on_launch, |on| Command::SetCheckOnLaunch(on));
     on!(on_set_run_as_admin, |on| Command::SetRunAsAdmin(on));
     on!(on_set_secure_desktop, |on| Command::SetSecureDesktop(on));
     on!(on_look_up_public, | | Command::LookUpPublic);
@@ -461,11 +435,6 @@ pub fn bind(app: &AppWindow, out: Sender<Input>) {
         hub.set_sheet(0);
         hub.set_tab(1);
         sender(Command::Share(choice, options));
-    });
-    let sender = send;
-    hub.on_update_pressed(move || {
-        let ready = SHOWN.with_borrow(|shown| matches!(shown.snapshot.as_ref().map(|snapshot| &snapshot.update), Some(UpdateState::Available(_))));
-        sender(if ready { Command::InstallUpdate } else { Command::CheckUpdates });
     });
 }
 

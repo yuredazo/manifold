@@ -3,7 +3,6 @@ use crate::discovery::{Discovery, Nearby};
 use crate::sharing::{ShareOptions, Sharing};
 use crate::store::{LISTENING_KEY, Settings, Storage};
 use crate::system::{self, local_addresses};
-use crate::update::{self, Release};
 use crate::watching::Watching;
 use manifold_protocol::beacon::Beacon;
 use manifold_protocol::control::{Control, FeedInfo, Refusal};
@@ -60,9 +59,6 @@ pub enum Input {
     PlayerClosed(u16),
     Resolved(Address, Option<Ipv4Addr>),
     PublicAddress(Option<String>),
-    Update(Result<Option<Release>, String>),
-    UpdateProgress(Option<f32>),
-    UpdateInstalled(Result<(), String>),
     Command(Command),
     Rumble { device_key: String, stream_id: u16, pad: u8, large: u8, small: u8 },
     SecureDesktopChanged { on: bool, done: bool },
@@ -94,13 +90,10 @@ pub enum Command {
     SetProfile(StreamProfile),
     SetOfferCameras(bool),
     SetCloseToTray(bool),
-    SetCheckOnLaunch(bool),
     SetAutostart(bool),
     SetRunAsAdmin(bool),
     SetSecureDesktop(bool),
     LookUpPublic,
-    CheckUpdates,
-    InstallUpdate,
     Quit,
 }
 
@@ -109,17 +102,6 @@ pub enum Pairing {
     None,
     Connecting(String),
     CodeShown { remote_name: String, code: String, confirmed: bool },
-    Failed(String),
-}
-
-#[derive(Clone, Debug)]
-pub enum UpdateState {
-    Idle,
-    Checking,
-    UpToDate(String),
-    Available(Release),
-    Downloading(Release, Option<f32>),
-    InstallFailed(String),
     Failed(String),
 }
 
@@ -205,7 +187,6 @@ pub struct Snapshot {
     pub profile: StreamProfile,
     pub offer_cameras: bool,
     pub close_to_tray: bool,
-    pub check_on_launch: bool,
     pub autostart: bool,
     pub run_as_admin: bool,
     pub secure_desktop: bool,
@@ -213,8 +194,7 @@ pub struct Snapshot {
     pub secure_outdated: bool,
     // Some(on) when switching to `on` failed.
     pub secure_failed: Option<bool>,
-    pub update: UpdateState,
-    // The update is unpacked and its swap is waiting for this process to exit.
+    // A copy with administrator rights is starting, and this one exits.
     pub restart: bool,
     // Bumped when a UAC prompt or the lock screen goes away, which leaves the window to be painted again whole.
     pub repaint: u32,
@@ -245,7 +225,6 @@ pub struct Hub {
     refused: HashMap<String, Vec<(String, Refusal)>>,
     picker: Option<Vec<Shareable>>,
     public_address: PublicAddress,
-    update: UpdateState,
     restart: bool,
     autostart: bool,
     secure_desktop: bool,
@@ -295,7 +274,6 @@ impl Hub {
             refused: HashMap::new(),
             picker: None,
             public_address: PublicAddress::Unknown,
-            update: UpdateState::Idle,
             restart: false,
             autostart,
             secure_desktop: secure_installed(),
@@ -318,9 +296,6 @@ impl Hub {
         }
         if self.storage.read(LISTENING_KEY).as_deref() == Some("on") {
             self.start();
-        }
-        if self.settings.check_on_launch {
-            self.check_updates();
         }
         let mut next_tick = now_ms();
         let mut next_poll = now_ms();
@@ -382,27 +357,6 @@ impl Hub {
             },
             Input::PublicAddress(found) => {
                 self.public_address = found.map(|ip| PublicAddress::Found(format!("{ip}:{LISTEN_PORT}"))).unwrap_or(PublicAddress::Failed);
-                self.dirty = true;
-            }
-            Input::Update(result) => {
-                self.update = match result {
-                    Ok(Some(release)) => UpdateState::Available(release),
-                    Ok(None) => UpdateState::UpToDate(local_clock()),
-                    Err(message) => UpdateState::Failed(message),
-                };
-                self.dirty = true;
-            }
-            Input::UpdateProgress(fraction) => {
-                if let UpdateState::Downloading(release, _) = &self.update {
-                    self.update = UpdateState::Downloading(release.clone(), fraction);
-                    self.dirty = true;
-                }
-            }
-            Input::UpdateInstalled(result) => {
-                match result {
-                    Ok(()) => self.restart = true,
-                    Err(message) => self.update = UpdateState::InstallFailed(message),
-                }
                 self.dirty = true;
             }
             Input::Command(command) => {
@@ -511,7 +465,6 @@ impl Hub {
                 self.sharing.set_offer_cameras(on, &self.endpoint);
             }
             Command::SetCloseToTray(on) => self.settings.set_close_to_tray(on),
-            Command::SetCheckOnLaunch(on) => self.settings.set_check_on_launch(on),
             Command::SetAutostart(on) => {
                 system::set_autostart(on, self.settings.run_as_admin);
                 self.autostart = system::autostart_enabled(self.settings.run_as_admin);
@@ -555,38 +508,8 @@ impl Hub {
                     let _ = out.send(Input::PublicAddress(found));
                 });
             }
-            Command::CheckUpdates => self.check_updates(),
-            Command::InstallUpdate => self.install_update(),
             Command::Quit => self.quit = true,
         }
-    }
-
-    fn install_update(&mut self) {
-        let UpdateState::Available(release) = &self.update else { return };
-        let release = release.clone();
-        self.update = UpdateState::Downloading(release.clone(), None);
-        let out = self.out.clone();
-        std::thread::spawn(move || {
-            let mut reported = -1.0f32;
-            let result = update::install(&release, |fraction| {
-                // A progress message per read would flood the network thread; whole percents are enough.
-                let step = fraction.map(|value| (value * 100.0).floor()).unwrap_or(0.0);
-                if step != reported {
-                    reported = step;
-                    let _ = out.send(Input::UpdateProgress(fraction));
-                }
-            });
-            let _ = out.send(Input::UpdateInstalled(result));
-        });
-    }
-
-    fn check_updates(&mut self) {
-        self.update = UpdateState::Checking;
-        self.dirty = true;
-        let out = self.out.clone();
-        std::thread::spawn(move || {
-            let _ = out.send(Input::Update(update::latest_release()));
-        });
     }
 
     fn update_device(&mut self, key: &str, change: impl FnOnce(&Device) -> Device) {
@@ -962,14 +885,12 @@ impl Hub {
             profile: self.settings.stream_profile,
             offer_cameras: self.settings.offer_cameras,
             close_to_tray: self.settings.close_to_tray,
-            check_on_launch: self.settings.check_on_launch,
             autostart: self.autostart,
             run_as_admin: self.settings.run_as_admin,
             secure_desktop: self.secure_desktop,
             secure_busy: self.secure_busy,
             secure_outdated: self.secure_desktop && secure_outdated(),
             secure_failed: self.secure_failed,
-            update: self.update.clone(),
             restart: self.restart,
             repaint: self.repaint,
         }

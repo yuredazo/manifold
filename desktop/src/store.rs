@@ -116,7 +116,6 @@ fn take_blob(blob: CRYPT_INTEGER_BLOB) -> Vec<u8> {
     bytes
 }
 
-const CHECK_KEY: &str = "updates.check";
 const TRAY_KEY: &str = "close.tray";
 const CAMERAS_KEY: &str = "share.cameras";
 const PROFILE_KEY: &str = "stream.profile";
@@ -125,7 +124,6 @@ pub const LISTENING_KEY: &str = "listening";
 
 pub struct Settings {
     storage: Storage,
-    pub check_on_launch: bool,
     pub close_to_tray: bool,
     // Off by default: it keeps cameras out of the Share list altogether, so one cannot be shared by mistake.
     pub offer_cameras: bool,
@@ -137,17 +135,11 @@ impl Settings {
     pub fn load(storage: &Storage) -> Self {
         Self {
             storage: storage.clone(),
-            check_on_launch: storage.read(CHECK_KEY).as_deref() != Some("off"),
             close_to_tray: storage.read(TRAY_KEY).as_deref() == Some("on"),
             offer_cameras: storage.read(CAMERAS_KEY).as_deref() == Some("on"),
             stream_profile: StreamProfile::of(storage.read(PROFILE_KEY).as_deref().unwrap_or("")),
             run_as_admin: storage.read(ADMIN_KEY).as_deref() == Some("on"),
         }
-    }
-
-    pub fn set_check_on_launch(&mut self, on: bool) {
-        self.check_on_launch = on;
-        self.write_flag(CHECK_KEY, on);
     }
 
     pub fn set_close_to_tray(&mut self, on: bool) {

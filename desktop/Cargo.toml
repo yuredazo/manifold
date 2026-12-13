@@ -11,7 +11,6 @@ path = "src/main.rs"
 [dependencies]
 manifold-protocol = { path = "../core" }
 serde_json = "1.0.154"
-sha2 = "0.11.1"
 slint = { version = "1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-2", "unstable-winit-030"] }
 
 lantern = { git = "https://github.com/yuredazo/lantern", rev = "52e659c20fbfe6814e2db105d122e23c4abfb377" }

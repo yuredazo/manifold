@@ -129,17 +129,10 @@ export global Ui {
 
     in property <bool> autostart;
     in property <bool> close-to-tray;
-    in property <bool> check-on-launch;
     in property <bool> run-as-admin;
     in property <bool> secure-desktop;
     in property <string> secure-detail;
     in property <string> version;
-    in property <string> update-title;
-    in property <string> update-detail;
-    in property <string> update-action;
-    in property <bool> update-failed;
-    in property <bool> update-ready;
-    in property <string> update-page;
     in property <bool> has-notices;
     callback open-notices();
 
@@ -171,10 +164,8 @@ export global Ui {
     callback set-autostart(bool);
     callback set-close-to-tray(bool);
     callback set-offer-cameras(bool);
-    callback set-check-on-launch(bool);
     callback set-run-as-admin(bool);
     callback set-secure-desktop(bool);
-    callback update-pressed();
     callback open-url(string);
     callback copy(string);
     callback look-up-public();
@@ -759,21 +750,6 @@ component DevicesPage inherits Page {
 component SettingsPage inherits Page {
     AppCard { }
     Group {
-        Section { title: "Updates"; }
-        Card {
-            Tile {
-                icon: @image-url("icons/download.svg");
-                title: Ui.update-title;
-                title-color: Ui.update-failed ? Theme.error : Theme.text;
-                detail: Ui.update-detail;
-                tappable: Ui.update-page != "";
-                tapped => { Ui.open-url(Ui.update-page); }
-                if Ui.update-action != "": VerticalLayout { alignment: center; Chip { label: Ui.update-action; icon: @image-url("icons/refresh-cw.svg"); clicked => { Ui.update-pressed(); } } }
-            }
-            SwitchTile { divided: true; icon: @image-url("icons/gauge.svg"); title: "Check on launch"; on: Ui.check-on-launch; toggled(on) => { Ui.set-check-on-launch(on); } }
-        }
-    }
-    Group {
         Section { title: "Window"; }
         Card {
             SwitchTile {
@@ -1357,7 +1333,7 @@ export component AppWindow inherits Window {
                             icon: item.icon;
                             label: item.label;
                             chosen: Ui.tab == index;
-                            dot: (index == 2 && Ui.any-online) || (index == 3 && Ui.update-ready);
+                            dot: index == 2 && Ui.any-online;
                             clicked => { Ui.tab = index; }
                         }
                     }

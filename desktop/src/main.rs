@@ -11,7 +11,6 @@ mod store;
 mod system;
 mod tray;
 mod ui;
-mod update;
 mod watching;
 
 use hub::{Command, Hub, Input};
@@ -87,7 +86,6 @@ fn main() -> Result<(), slint::PlatformError> {
     if store::Settings::load(&store::Storage::open()).run_as_admin && !system::is_elevated() && system::start_elevated(hidden) {
         return Ok(());
     }
-    update::clean_up();
     STARTED_HIDDEN.store(hidden, Ordering::Relaxed);
 
     // Without a frame Windows drops the shadow and the rounded corners unless asked for them.

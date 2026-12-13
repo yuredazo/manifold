@@ -53,4 +53,4 @@ The code is in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/`, one package
 | `desktop/src/ui.rs`, `desktop/ui` | The Slint window. |
 | `desktop/native` | C++ capture, GPU color conversion and Media Foundation encoding. |
 
-Everything that reaches the network thread arrives on one channel: datagrams, window commands, encoded frames and updater results. Only that thread touches the `Endpoint`.
+Everything that reaches the network thread arrives on one channel: datagrams, window commands, encoded frames and address lookups. Only that thread touches the `Endpoint`.

@@ -344,19 +344,8 @@ impl Drop for Internet {
     }
 }
 
-pub fn https_get(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
-    https_fetch(host, path, max_bytes, |_| {})
-}
-
-pub fn https_get_url(url: &str, max_bytes: usize, progress: impl FnMut(Option<f32>)) -> Result<Vec<u8>, String> {
-    let rest = url.strip_prefix("https://").ok_or("not an https address")?;
-    let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-    https_fetch(host, if path.is_empty() { "/" } else { path }, max_bytes, progress)
-}
-
 // A GET over HTTPS through WinHTTP, which Windows already has, so the hub carries no TLS library of its own.
-// WinHTTP follows GitHub's redirect from a release asset to its download host by itself.
-fn https_fetch(host: &str, path: &str, max_bytes: usize, mut progress: impl FnMut(Option<f32>)) -> Result<Vec<u8>, String> {
+pub fn https_get(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     unsafe {
         let session = Internet(WinHttpOpen(w!("Manifold"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0));
         if session.0.is_null() {
@@ -396,21 +385,6 @@ fn https_fetch(host: &str, path: &str, max_bytes: usize, mut progress: impl FnMu
         if status != 200 {
             return Err(format!("{host} answered {status}"));
         }
-        let mut total = 0u32;
-        let mut size = 4u32;
-        let known = WinHttpQueryHeaders(
-            request.0,
-            WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
-            PCWSTR::null(),
-            Some(&mut total as *mut u32 as *mut c_void),
-            &mut size,
-            std::ptr::null_mut(),
-        )
-        .is_ok()
-            && total > 0;
-        if known && total as usize > max_bytes {
-            return Err(format!("{host} sent more than expected"));
-        }
         let mut body = Vec::new();
         let mut chunk = vec![0u8; 16 * 1024];
         loop {
@@ -423,7 +397,6 @@ fn https_fetch(host: &str, path: &str, max_bytes: usize, mut progress: impl FnMu
             if body.len() > max_bytes {
                 return Err(format!("{host} sent more than expected"));
             }
-            progress(known.then(|| body.len() as f32 / total as f32));
         }
         Ok(body)
     }
