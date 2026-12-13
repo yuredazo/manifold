@@ -97,7 +97,7 @@ This describes how the code behaves; it is not an audit. The registry's unit tes
 - Approval is all or nothing per app. An allowed receiver can watch every feed. The sender is told only the subscription id, the size and the surfaces, not which app watches, so it cannot refuse one receiver while allowing another.
 - Sender names are visible before approval. Any app that connects as a receiver gets the sender list (name, label, package, size) until it is blocked; only video and audio are held back.
 - Anyone can announce a feed. Senders need no approval. The owner sees them in the hub, but the hub does not stop an app announcing.
-- A prompt can be ignored. The owner is told through a notification and the Live tab; with notifications off, an app stays pending until the owner opens the hub.
+- A prompt can be ignored. The owner is told through a notification and a prompt over the hub when it is open; with notifications off, an app stays pending until the owner opens the hub.
 - Names are first come, first served. An app that announces `my-avatar` before the real one keeps that name, the real sender becomes `my-avatar (2)`, and receivers that subscribe by name get the wrong feed. A receiver that cares should show `label` and `packageName` from `SenderInfo` and check `packageName` against the sender it expects before subscribing.
 - A sender writes whatever it likes into a surface it is given, so a receiver should treat the picture as untrusted content, like any image from another app.
 - No rate limits. Counts are limited, but how often a client calls the hub is not.
