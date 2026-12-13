@@ -53,8 +53,8 @@ impl Target {
         Some(((source.left + (u * width) as i32).min(source.right - 1), (source.top + (v * height) as i32).min(source.bottom - 1)))
     }
 
-    pub fn cursor_captured(&self) -> bool {
-        desktop::cursor_captured(self)
+    pub fn cursor_captured(&self, count_hidden: bool) -> bool {
+        desktop::cursor_captured(self, count_hidden)
     }
 
     fn bring_forward(&self) {
@@ -90,6 +90,7 @@ struct Gate {
     next_key: u32,
     waiting: BTreeMap<u32, KeyEvent>,
     keys: HashSet<u16>,
+    typed: bool,
     pads: HashMap<u8, Pad>,
 }
 
@@ -103,6 +104,7 @@ impl Default for Gate {
             next_key: 1,
             waiting: BTreeMap::new(),
             keys: HashSet::new(),
+            typed: false,
             pads: HashMap::new(),
         }
     }
@@ -143,6 +145,7 @@ impl Gate {
                     if down {
                         target.bring_forward();
                         self.keys.insert(usage);
+                        self.typed = true;
                     } else if !self.keys.remove(&usage) {
                         continue;
                     }
@@ -150,6 +153,7 @@ impl Gate {
                 }
                 KeyEvent::Text(text) => {
                     target.bring_forward();
+                    self.typed = true;
                     desktop::type_text(&text);
                 }
             }
@@ -190,6 +194,10 @@ impl RemoteInput {
         self.gates.get(&(device_key.to_string(), stream_id)).is_some_and(|gate| gate.keys.contains(&LEFT_ALT) || gate.keys.contains(&RIGHT_ALT))
     }
 
+    pub fn typed_since_move(&self, device_key: &str, stream_id: u16) -> bool {
+        self.gates.get(&(device_key.to_string(), stream_id)).is_some_and(|gate| gate.typed)
+    }
+
     pub fn pads_need_driver(&self) -> bool {
         self.pad_bus.is_none() && self.bus_tried_at.is_some()
     }
@@ -212,11 +220,15 @@ impl RemoteInput {
                     return;
                 }
                 gate.pointer = seq;
+                gate.typed = false;
                 if let Some((x, y)) = target.to_screen(x, y) {
                     desktop::move_to(x, y);
                 }
             }
-            Input::Motion { dx, dy, .. } => desktop::move_by(dx as i32, dy as i32),
+            Input::Motion { dx, dy, .. } => {
+                gate.typed = false;
+                desktop::move_by(dx as i32, dy as i32);
+            }
             Input::Button { seq, button, down, at, .. } => {
                 let slot = button as usize - 1;
                 if seq <= gate.floor || seq <= gate.buttons[slot] {

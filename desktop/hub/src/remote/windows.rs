@@ -60,8 +60,8 @@ pub fn source(target: &Target) -> Option<Rect> {
 }
 
 // A game that turns its camera with the mouse confines the cursor or hides it while its window is in front.
-// Windows also hides the cursor while someone types, but the next injected move shows it again.
-pub fn cursor_captured(target: &Target) -> bool {
+// Windows also hides the cursor while someone types, until the next move, so the caller can leave a hidden cursor out.
+pub fn cursor_captured(target: &Target, count_hidden: bool) -> bool {
     if secure::showing() {
         return false;
     }
@@ -76,7 +76,7 @@ pub fn cursor_captured(target: &Target) -> bool {
         let screen = RECT { left, top, right: left + GetSystemMetrics(SM_CXVIRTUALSCREEN), bottom: top + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
         let mut clip = RECT::default();
         let clipped = GetClipCursor(&mut clip).is_ok() && clip != screen;
-        hidden || clipped
+        count_hidden && hidden || clipped
     }
 }
 

@@ -371,7 +371,9 @@ impl Sharing {
             let target = window.target();
             // Alt held from the other device frees a game's cursor on purpose, to click its menus, so it does not end game mode.
             let holds_alt = controllers.iter().any(|(device_key, stream_id)| self.remote.holds_alt(device_key, *stream_id));
-            if holds_alt || target.cursor_captured() == window.cursor_captured {
+            // A cursor Windows hid for typing from the other device must not start game mode; a game already in it keeps it.
+            let typed = !window.cursor_captured && controllers.iter().any(|(device_key, stream_id)| self.remote.typed_since_move(device_key, *stream_id));
+            if holds_alt || target.cursor_captured(!typed) == window.cursor_captured {
                 window.capture_votes = 0;
             } else {
                 window.capture_votes += 1;
