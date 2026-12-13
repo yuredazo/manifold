@@ -127,7 +127,9 @@ impl World {
 
     fn collect(&mut self, node: usize) {
         let from = self.nodes[node].address.clone();
-        for (to, bytes) in self.nodes[node].endpoint.take_outgoing() {
+        let mut outgoing = self.nodes[node].endpoint.take_outgoing();
+        outgoing.extend(self.nodes[node].endpoint.take_media());
+        for (to, bytes) in outgoing {
             self.log.push(Sent { from: from.clone(), to: to.clone(), bytes: bytes.clone() });
             self.queue.push_back((from.clone(), to, bytes));
         }
@@ -761,6 +763,18 @@ fn video_for_a_device_that_is_not_linked_goes_nowhere() {
     let before = world.log.len();
     world.with(BETA, |endpoint| endpoint.send_video(&"00".repeat(32), 1, &[vec![0; 100]]));
     assert_eq!(world.log.len(), before);
+}
+
+#[test]
+fn video_and_audio_leave_apart_from_control_so_a_sender_can_drop_them() {
+    let mut world = paired_world();
+    let alpha = world.pk(ALPHA);
+    let endpoint = &mut world.nodes[BETA].endpoint;
+    endpoint.send_video(&alpha, 1, &[vec![0; 100], vec![1; 100]]);
+    endpoint.send_audio(&alpha, 1, 0, &[0; 50]);
+    endpoint.send_to(&alpha, &Control::KeyframeRequest(1));
+    assert_eq!(endpoint.take_media().len(), 3);
+    assert_eq!(endpoint.take_outgoing().len(), 1);
 }
 
 #[test]

@@ -784,7 +784,8 @@ impl Hub {
     }
 
     fn flush(&mut self) {
-        let outgoing = self.endpoint.take_outgoing();
+        let mut outgoing = self.endpoint.take_outgoing();
+        outgoing.extend(self.endpoint.take_media());
         let Some(listening) = &self.listening else { return };
         for (to, bytes) in outgoing {
             let Some(ip) = self.resolved.get(&to.host).copied().or_else(|| to.host.parse().ok()) else { continue };

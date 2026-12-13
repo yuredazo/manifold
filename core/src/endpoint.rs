@@ -112,6 +112,8 @@ pub struct Endpoint {
     last_hello: HashMap<String, i64>,
     hello_gate: HelloGate,
     outgoing: Vec<(Address, Vec<u8>)>,
+    // Video and audio, which a sender that falls behind may drop. Everything else is in outgoing.
+    media: Vec<(Address, Vec<u8>)>,
     events: Vec<Event>,
 }
 
@@ -130,6 +132,7 @@ impl Endpoint {
             last_hello: HashMap::new(),
             hello_gate: HelloGate::default(),
             outgoing: Vec::new(),
+            media: Vec::new(),
             events: Vec::new(),
         }
     }
@@ -148,6 +151,10 @@ impl Endpoint {
 
     pub fn take_outgoing(&mut self) -> Vec<(Address, Vec<u8>)> {
         std::mem::take(&mut self.outgoing)
+    }
+
+    pub fn take_media(&mut self) -> Vec<(Address, Vec<u8>)> {
+        std::mem::take(&mut self.media)
     }
 
     pub fn take_events(&mut self) -> Vec<Event> {
@@ -228,7 +235,7 @@ impl Endpoint {
         let Some(link) = self.current.get(public_key).and_then(|index| self.links.get_mut(index)) else { return };
         for fragment in fragments {
             let sealed = link.session.seal(StreamKind::Video, &video::encode_packet(stream_id, fragment));
-            self.outgoing.push((link.address.clone(), sealed));
+            self.media.push((link.address.clone(), sealed));
         }
     }
 
@@ -236,7 +243,7 @@ impl Endpoint {
     pub fn send_audio(&mut self, public_key: &str, stream_id: u16, timestamp: i32, frame: &[u8]) {
         let Some(link) = self.current.get(public_key).and_then(|index| self.links.get_mut(index)) else { return };
         let sealed = link.session.seal(StreamKind::Audio, &audio::encode(stream_id, timestamp, frame));
-        self.outgoing.push((link.address.clone(), sealed));
+        self.media.push((link.address.clone(), sealed));
     }
 
     pub fn rtt_ms(&self, public_key: &str) -> Option<f64> {
