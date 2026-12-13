@@ -1,11 +1,5 @@
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(windows)]
 mod windows;
 
-#[cfg(target_os = "linux")]
-use self::linux::Backend;
-#[cfg(windows)]
 use self::windows::Backend;
 
 use crate::hub::Input;
@@ -41,7 +35,7 @@ impl Shareable {
     }
 
     pub fn label(&self) -> String {
-        if self.kind == ShareKind::Display && cfg!(windows) { display_label(&self.title) } else { self.title.clone() }
+        if self.kind == ShareKind::Display { display_label(&self.title) } else { self.title.clone() }
     }
 }
 
@@ -51,7 +45,6 @@ pub fn display_label(device_name: &str) -> String {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub struct StartRequest {
     pub handle: i64,
     pub width: i32,

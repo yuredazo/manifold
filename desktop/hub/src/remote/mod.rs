@@ -1,6 +1,3 @@
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(windows)]
 mod windows;
 
 use crate::capture::ShareKind;
@@ -11,9 +8,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-#[cfg(target_os = "linux")]
-use self::linux as desktop;
-#[cfg(windows)]
 use self::windows as desktop;
 use desktop::{PadBus, PadDevice};
 
@@ -26,7 +20,6 @@ const RIGHT_ALT: u16 = 0xE6;
 const MAX_PADS: u8 = 4;
 const DRIVER_RETRY: Duration = Duration::from_secs(5);
 
-#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Target {
     pub kind: ShareKind,
     pub handle: i64,

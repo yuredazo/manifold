@@ -66,7 +66,6 @@ pub enum Input {
     UpdateInstalled(Result<(), String>),
     Command(Command),
     Rumble { device_key: String, stream_id: u16, pad: u8, large: u8, small: u8 },
-    #[cfg_attr(not(windows), allow(dead_code))]
     SecureDesktopChanged { on: bool, done: bool },
 }
 
@@ -99,7 +98,6 @@ pub enum Command {
     SetCheckOnLaunch(bool),
     SetAutostart(bool),
     SetRunAsAdmin(bool),
-    #[cfg_attr(not(windows), allow(dead_code))]
     SetSecureDesktop(bool),
     LookUpPublic,
     CheckUpdates,
@@ -315,7 +313,6 @@ impl Hub {
     }
 
     pub fn run(mut self) {
-        #[cfg(windows)]
         unsafe {
             let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
             windows::Win32::Media::timeBeginPeriod(1);
@@ -535,7 +532,6 @@ impl Hub {
                 self.autostart = system::autostart_enabled(on);
             }
             // The UAC prompt for the service can stay open for a while, and the network must not wait for it.
-            #[cfg(windows)]
             Command::SetSecureDesktop(on) => {
                 if !self.secure_busy {
                     self.secure_busy = true;
@@ -547,8 +543,6 @@ impl Hub {
                     });
                 }
             }
-            #[cfg(not(windows))]
-            Command::SetSecureDesktop(_) => {}
             // Looked up only when asked, since it tells an outside service this computer's address.
             Command::LookUpPublic => {
                 self.public_address = PublicAddress::Looking;
@@ -983,17 +977,11 @@ impl Hub {
 }
 
 fn secure_installed() -> bool {
-    #[cfg(windows)]
-    return crate::secure::installed();
-    #[cfg(not(windows))]
-    false
+    crate::secure::installed()
 }
 
 fn secure_outdated() -> bool {
-    #[cfg(windows)]
-    return crate::secure::outdated();
-    #[cfg(not(windows))]
-    false
+    crate::secure::outdated()
 }
 
 fn own_addresses() -> Vec<String> {

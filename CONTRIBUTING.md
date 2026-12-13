@@ -15,7 +15,7 @@ Android needs JDK 17 and the Android SDK (compile SDK 37):
 ./gradlew :sdk:testDebugUnitTest :hub:testDebugUnitTest
 ```
 
-The desktop hub's requirements and build steps for Windows and Linux are in [desktop/README.md](desktop/README.md#build-and-run). Before a pull request, run from `desktop`:
+The desktop hub's requirements and build steps are in [desktop/README.md](desktop/README.md#build-and-run). Before a pull request, run from `desktop`:
 
 ```sh
 cargo clippy --workspace --all-targets -- -D warnings

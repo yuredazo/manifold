@@ -24,7 +24,7 @@ sender app -> encoder Surface (hub A) -> UDP -> decoder (hub B) -> receiver app'
 | --- | --- |
 | `sdk` | The Android library: `Manifold`, `ManifoldSender`, `ManifoldReceiver`, the internal `ManifoldConnection` that keeps the hub binding alive, and the AIDL files. |
 | `hub` | The Android hub app. |
-| `desktop` | A Cargo workspace with the protocol crate and the Windows and Linux hub. Its native Windows capture code is C++. |
+| `desktop` | A Cargo workspace with the protocol crate and the Windows hub. Its native Windows capture code is C++. |
 | `fixtures` | Bytes the Android hub produces and the official Noise test vectors. The Kotlin and the Rust tests both read them. |
 | `probe` | The cross-process test app. It depends only on the SDK. |
 | `docs` | Protocol, network and architecture notes. |
@@ -62,19 +62,19 @@ The `Registry` takes one lock for every change and publishes a snapshot as a `St
 
 ## Desktop hub
 
-`desktop` is a Cargo workspace. `protocol` (crate `manifold-protocol`) holds the network protocol and its tests. `hub` (crate `manifold-hub`, executable `manifold_hub`) is the app for Windows and Linux.
+`desktop` is a Cargo workspace. `protocol` (crate `manifold-protocol`) holds the network protocol and its tests. `hub` (crate `manifold-hub`, executable `manifold_hub`) is the app for Windows.
 
 | Path | What it does |
 | --- | --- |
 | `protocol/src` | A Rust port of the Android hub's `network/protocol` and `network/stream`. `Endpoint` does no I/O: it is fed datagrams and ticks, and queues datagrams to send and events to report. |
 | `hub/src/hub.rs` | `Hub`, the network thread. It owns the UDP socket, the `Endpoint`, pairing, `Sharing`, `Watching`, `Discovery` and the settings, and publishes a `Snapshot` for the window. |
 | `hub/src/sharing.rs` | Offers windows, displays, cameras, and Spout and Lantern senders to other devices, saves the shares and finds a saved share again. |
-| `hub/src/capture` | One worker thread for capture calls. `windows.rs` calls the C++ in `native/bridge.cpp`; `linux` grabs X11 with MIT-SHM and encodes with FFmpeg. |
-| `hub/src/remote` | Applies a phone's mouse, keyboard and controller input: `SendInput` and ViGEmBus on Windows, XTEST and uinput on Linux. |
-| `hub/src/watching.rs`, `hub/src/player` | Rebuild frames and play each feed in its own window with Media Foundation decoders, Direct3D 11 and WASAPI. Windows only; `no_player.rs` stands in on Linux. |
+| `hub/src/capture` | One worker thread for capture calls. `windows.rs` calls the C++ in `native/bridge.cpp`. |
+| `hub/src/remote` | Applies a phone's mouse, keyboard and controller input: `SendInput` and ViGEmBus. |
+| `hub/src/watching.rs`, `hub/src/player` | Rebuild frames and play each feed in its own window with Media Foundation decoders, Direct3D 11 and WASAPI. |
 | `hub/src/secure.rs`, `hub/native/secure` | The optional SYSTEM service and helper that show UAC prompts and the lock screen. |
 | `hub/src/ui.rs`, `hub/ui` | The Slint window. `ui.rs` turns a `Snapshot` into window properties and window callbacks into commands. |
-| `hub/src/system` | Per-platform helpers: addresses, HTTPS, clipboard, start at login, elevation. `x11.rs` is the shared X11 connection on Linux. |
+| `hub/src/system` | Windows helpers: addresses, HTTPS, clipboard, start at login, elevation. |
 | `hub/src/store.rs`, `tray.rs`, `update.rs`, `discovery.rs` | App data and the identity key, the Windows tray icon, the updater and the pairing beacon. |
 | `hub/native` | C++ capture and encoding for Windows: window, display, camera, Spout and Lantern capturers, each a `FrameSource` that hands NV12 pictures to a `FramePump`, which encodes the newest one at up to the share's frame rate and repeats it while the source is still. Window, Spout and Lantern capture scale and convert color on the GPU with `Nv12Converter`. Sound of one application comes from process loopback. H.264 and AAC use Media Foundation transforms. |
 

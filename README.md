@@ -2,9 +2,9 @@
 
 Manifold lets one Android app send live video, and optionally audio, to another app on the same phone. The receiving app hands over a `Surface` and the sending app draws straight into it, so nothing is captured or encoded in between.
 
-A small hub app introduces the two sides and lets the phone's owner decide which apps may receive. The hub never sees a frame, and if it is killed or updated the feeds keep running while the SDK reconnects. Hubs on different devices (Android phones, a Windows or Linux PC) can also pair and share feeds over an encrypted network link, and a feed from another device shows up to local apps as an ordinary sender.
+A small hub app introduces the two sides and lets the phone's owner decide which apps may receive. The hub never sees a frame, and if it is killed or updated the feeds keep running while the SDK reconnects. Hubs on different devices (Android phones, a Windows PC) can also pair and share feeds over an encrypted network link, and a feed from another device shows up to local apps as an ordinary sender.
 
-Requirements: Android 7.0 (API 24) for the SDK, Android 10 (API 29) for the hub, 64-bit Windows 10 or 11 or an X11 Linux desktop for the PC hub. Tested on Android 14 and Android 16 phones, Windows 11 and Ubuntu 22.04.
+Requirements: Android 7.0 (API 24) for the SDK, Android 10 (API 29) for the hub, 64-bit Windows 10 or 11 for the PC hub. Tested on Android 14 and Android 16 phones and Windows 11.
 
 ## Install
 
@@ -12,7 +12,6 @@ Download the hub from the [releases page](https://github.com/yuredazo/manifold/r
 
 - Android: `manifold-hub-v<version>.apk`. Open it on the phone and allow installs from the app you opened it with. Apps that use Manifold work only while the hub is installed.
 - Windows: `manifold-hub-windows-v<version>.zip`. Unzip it into a folder you can write to and run `manifold_hub.exe`. The build is not code signed, so SmartScreen may warn the first time.
-- Linux: build it from source, see [desktop/README.md](desktop/README.md#linux).
 
 ## How it works
 
@@ -95,7 +94,7 @@ A paired phone can control a window or display the PC shares. In the PC hub, ope
 - Pointer mode: one finger moves the pointer under a magnifier, and a second finger clicks, holds for a right click, drags or scrolls. Touch mode, from the rail, clicks where you tap.
 - Game mode turns on by itself when a game holds the cursor. A drag turns the camera and a pinch zooms. A thumb in the bottom-left quarter brings up a pad that holds W, A, S and D. On-screen buttons, placed and bound in the editor on the rail, send keys and mouse buttons, and a held button turns the camera when the finger slides. Layouts are saved on the phone.
 - The keyboard is a full PC layout that sends physical keys. A Bluetooth keyboard on the phone works too. Android keeps the Windows key, so Right Ctrl sends it.
-- Up to four controllers paired with the phone appear on the PC as Xbox 360 controllers, with rumble sent back. This needs the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) driver on Windows and access to `/dev/uinput` on Linux ([how](desktop/README.md#controllers-on-linux)); the hub says when it is missing.
+- Up to four controllers paired with the phone appear on the PC as Xbox 360 controllers, with rumble sent back. This needs the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) driver; the hub says when it is missing.
 - With "Share clipboard" also on for the device, text copied on the PC can be pasted on the phone and the other way round while you control, up to 64 KB.
 - Button layouts can also hold an on-screen controller: sticks, a d-pad and Xbox buttons, sent to the PC as one more Xbox 360 controller. A ready "Controller" layout is added once.
 
@@ -105,7 +104,7 @@ Input from the phone reaches the PC as if typed there, so give control only to d
 
 Settings has "Check for updates on launch", on by default, and a button to check now. A check is one request to `api.github.com/repos/yuredazo/manifold/releases/latest` (GitHub allows 60 anonymous requests an hour per IP address). Nothing is installed until you press Update.
 
-The Android hub hands the downloaded APK to Android's installer, which asks you to confirm, and the first time to allow installs from Manifold. Android refuses an update signed with a different key, so a build you made yourself cannot be replaced from a release. The Windows hub unpacks the zip, exits, copies the files over its own folder and starts again, so that folder has to be writable. The Linux hub links to the release instead.
+The Android hub hands the downloaded APK to Android's installer, which asks you to confirm, and the first time to allow installs from Manifold. Android refuses an update signed with a different key, so a build you made yourself cannot be replaced from a release. The Windows hub unpacks the zip, exits, copies the files over its own folder and starts again, so that folder has to be writable.
 
 Both hubs refuse download links outside `github.com/yuredazo/manifold/releases/download/`, and ignore a file whose SHA-256 GitHub does not list or that does not match it. That proves the file is the one on the release, not who published it.
 
@@ -120,7 +119,7 @@ Any app can bind to the hub and announce a feed, but an app receives video only 
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | The AIDL interface, the hub's behavior and limits, and the security model. |
 | [docs/NETWORK.md](docs/NETWORK.md) | Pairing, packet formats, video and audio delivery, measurements, known gaps. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the source is organized and wired together. |
-| [desktop/README.md](desktop/README.md) | Building and using the Windows and Linux hub. |
+| [desktop/README.md](desktop/README.md) | Building and using the Windows hub. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building, testing, changing the API or protocol, signing and releases. |
 
 ## License

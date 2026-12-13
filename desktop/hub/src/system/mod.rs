@@ -1,13 +1,5 @@
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-pub mod x11;
-#[cfg(windows)]
 mod windows;
 
-#[cfg(target_os = "linux")]
-pub use self::linux::*;
-#[cfg(windows)]
 pub use self::windows::*;
 
 pub const HIDDEN_FLAG: &str = "--hidden";
