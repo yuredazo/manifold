@@ -89,8 +89,6 @@
     <string name="screen_share">Share screen</string>
     <string name="screen_row">Screen</string>
     <string name="screen_sharing_title">Sharing your screen</string>
-    <string name="screen_live">Screen, %1$d watching</string>
-    <string name="screen_live_idle">Screen, nobody watching yet</string>
     <string name="screen_watching">%1$d watching</string>
     <string name="screen_nobody_watching">Nobody is watching yet</string>
     <string name="screen_menu_note">You may get to pick a single app next.</string>
@@ -115,8 +113,6 @@
     <string name="camera_share">Share camera</string>
     <string name="camera_row">Camera</string>
     <string name="camera_sharing_title">Sharing your camera</string>
-    <string name="camera_live">Camera, %1$d watching</string>
-    <string name="camera_live_idle">Camera, nobody watching yet</string>
     <string name="camera_watching">%1$d watching</string>
     <string name="camera_nobody_watching">Nobody is watching yet</string>
     <string name="camera_back">Back camera</string>
