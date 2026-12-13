@@ -17,15 +17,14 @@ use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_SZ, RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
-use windows::Win32::System::Threading::{GetCurrentProcess, GetExitCodeProcess, INFINITE, OpenProcess, OpenProcessToken, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+use windows::Win32::System::Threading::{GetCurrentProcess, GetExitCodeProcess, INFINITE, OpenProcess, OpenProcessToken, WaitForSingleObject};
 use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{IsWindow, SW_HIDE, SW_SHOWNORMAL};
 use windows::core::{HSTRING, PCWSTR, w};
 
 const CF_UNICODETEXT: u32 = 13;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-pub const WAIT_FLAG: &str = "--wait-for";
-const TASK_NAME: &str = "Manifold";
+const FILE_SHARE_READ: u32 = 0x1;
 
 // Every IPv4 address of an adapter that is up, without loopback, so a VPN such as Tailscale is listed too.
 pub fn local_addresses() -> Vec<Ipv4Addr> {
@@ -204,22 +203,70 @@ pub fn run_elevated_and_wait(argument: &str) -> Option<u32> {
     }
 }
 
-// Starts this copy again as administrator, after the UAC prompt. The new copy waits for this one to exit, since only
-// one hub runs at a time. False when the prompt was refused.
-pub fn start_elevated(hidden: bool) -> bool {
-    let Ok(exe) = std::env::current_exe() else { return false };
-    let arguments = format!("{WAIT_FLAG} {}{}", std::process::id(), if hidden { format!(" {HIDDEN_FLAG}") } else { String::new() });
-    let started = unsafe { ShellExecuteW(None, w!("runas"), &HSTRING::from(exe.as_os_str()), &HSTRING::from(arguments), PCWSTR::null(), SW_SHOWNORMAL) };
-    started.0 as isize > 32
-}
+// Starts this copy again with Explorer's rights, as from the Start menu. At sign-in Explorer may not be up yet.
+pub fn start_as_user(arguments: &str) -> bool {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows::Win32::Security::{
+        DuplicateTokenEx, SecurityImpersonation, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TokenPrimary,
+    };
+    use windows::Win32::System::Threading::{
+        CREATE_PROCESS_LOGON_FLAGS, CreateProcessWithTokenW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    use windows::core::PWSTR;
 
-pub fn wait_for_exit(process_id: u32) {
-    unsafe {
-        if let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, process_id) {
-            WaitForSingleObject(process, 15_000);
-            let _ = CloseHandle(process);
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let Some(folder) = exe.parent() else { return false };
+    let mut shell = unsafe { GetShellWindow() };
+    for _ in 0..20 {
+        if !shell.is_invalid() {
+            break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        shell = unsafe { GetShellWindow() };
     }
+    if shell.is_invalid() {
+        return false;
+    }
+    let mut process_id = 0u32;
+    unsafe { GetWindowThreadProcessId(shell, Some(&mut process_id)) };
+    let Ok(explorer) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id) }) else { return false };
+    let explorer = unsafe { OwnedHandle::from_raw_handle(explorer.0) };
+    let mut token = HANDLE::default();
+    if unsafe { OpenProcessToken(HANDLE(explorer.as_raw_handle()), TOKEN_DUPLICATE, &mut token) }.is_err() {
+        return false;
+    }
+    let token = unsafe { OwnedHandle::from_raw_handle(token.0) };
+    let mut primary = HANDLE::default();
+    let access = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
+    if unsafe { DuplicateTokenEx(HANDLE(token.as_raw_handle()), access, None, SecurityImpersonation, TokenPrimary, &mut primary) }.is_err() {
+        return false;
+    }
+    let primary = unsafe { OwnedHandle::from_raw_handle(primary.0) };
+    let mut command: Vec<u16> = format!("\"{}\" {arguments}", exe.display()).encode_utf16().chain(std::iter::once(0)).collect();
+    let startup = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let mut started = PROCESS_INFORMATION::default();
+    let created = unsafe {
+        CreateProcessWithTokenW(
+            HANDLE(primary.as_raw_handle()),
+            CREATE_PROCESS_LOGON_FLAGS(0),
+            &HSTRING::from(exe.as_os_str()),
+            Some(PWSTR(command.as_mut_ptr())),
+            PROCESS_CREATION_FLAGS(0),
+            None,
+            &HSTRING::from(folder.as_os_str()),
+            &startup,
+            &mut started,
+        )
+    };
+    if created.is_err() {
+        return false;
+    }
+    unsafe {
+        let _ = CloseHandle(started.hThread);
+        let _ = CloseHandle(started.hProcess);
+    }
+    true
 }
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -237,11 +284,7 @@ fn run_key(access: windows::Win32::System::Registry::REG_SAM_FLAGS) -> Option<HK
 }
 
 // Only true while the entry starts this very copy, so a hub that was moved offers to start itself again.
-// As administrator the hub starts from Task Scheduler instead, since Windows starts nothing elevated from the Run key.
-pub fn autostart_enabled(as_admin: bool) -> bool {
-    if as_admin {
-        return task_starts_this_copy();
-    }
+pub fn autostart_enabled() -> bool {
     let Some(key) = run_key(KEY_QUERY_VALUE) else { return false };
     let mut buffer = [0u16; 1024];
     let mut size = (buffer.len() * 2) as u32;
@@ -256,17 +299,7 @@ pub fn autostart_enabled(as_admin: bool) -> bool {
     text.trim_end_matches('\0') == autostart_command()
 }
 
-pub fn set_autostart(on: bool, as_admin: bool) {
-    if as_admin {
-        set_run_key(false);
-        if on { create_task() } else { delete_task() }
-    } else {
-        delete_task();
-        set_run_key(on);
-    }
-}
-
-fn set_run_key(on: bool) {
+pub fn set_autostart(on: bool) {
     let Some(key) = run_key(KEY_SET_VALUE) else { return };
     unsafe {
         if on {
@@ -285,13 +318,25 @@ fn schtasks(arguments: &[&str]) -> Option<String> {
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn task_starts_this_copy() -> bool {
+pub fn task_starts_this_copy(name: &str) -> bool {
     let exe = std::env::current_exe().map(|path| path.display().to_string()).unwrap_or_default();
-    schtasks(&["/Query", "/TN", TASK_NAME, "/XML"]).is_some_and(|xml| xml.contains(&escape_xml(&exe)))
+    schtasks(&["/Query", "/TN", name, "/XML"]).is_some_and(|xml| xml.contains(&escape_xml(&exe)))
 }
 
-fn delete_task() {
-    let _ = schtasks(&["/Delete", "/F", "/TN", TASK_NAME]);
+pub fn task_exists(name: &str) -> bool {
+    schtasks(&["/Query", "/TN", name]).is_some()
+}
+
+pub fn delete_task(name: &str) -> bool {
+    schtasks(&["/Delete", "/F", "/TN", name]).is_some()
+}
+
+pub fn run_task(name: &str) {
+    let _ = schtasks(&["/Run", "/TN", name]);
+}
+
+pub fn end_task(name: &str) {
+    let _ = schtasks(&["/End", "/TN", name]);
 }
 
 fn escape_xml(text: &str) -> String {
@@ -299,14 +344,17 @@ fn escape_xml(text: &str) -> String {
 }
 
 // Runs at sign-in for this user only, with the highest rights the user has, with no time limit and at normal priority:
-// Task Scheduler's defaults would stop the hub after three days and run it below normal priority.
-fn create_task() {
-    let Ok(exe) = std::env::current_exe() else { return };
+// Task Scheduler's defaults would stop the program after three days and run it below normal priority.
+pub fn create_task(name: &str, arguments: &str, description: &str) -> bool {
+    use std::io::{Read, Write};
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let Ok(exe) = std::env::current_exe() else { return false };
     let user = format!("{}\\{}", std::env::var("USERDOMAIN").unwrap_or_default(), std::env::var("USERNAME").unwrap_or_default());
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Starts the Manifold hub as administrator when you sign in.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>{description}</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
   <Settings>
@@ -316,20 +364,28 @@ fn create_task() {
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
     <Priority>5</Priority>
   </Settings>
-  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>{HIDDEN_FLAG}</Arguments></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>{arguments}</Arguments></Exec></Actions>
 </Task>
 "#,
+        description = escape_xml(description),
         user = escape_xml(&user),
         exe = escape_xml(&exe.display().to_string()),
+        arguments = escape_xml(arguments),
     );
     // schtasks reads a task file as UTF-16 with a byte order mark.
     let mut bytes = vec![0xFF, 0xFE];
     bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
-    let file = std::env::temp_dir().join("manifold-task.xml");
-    if std::fs::write(&file, bytes).is_ok() {
-        let _ = schtasks(&["/Create", "/F", "/TN", TASK_NAME, "/XML", &file.display().to_string()]);
-        let _ = std::fs::remove_file(&file);
-    }
+    // The temp folder belongs to the user, and schtasks reads the file as administrator. It is held shut to writers
+    // while schtasks runs, and checked after the reopen, which other programs could have raced.
+    let path = std::env::temp_dir().join(format!("manifold-task-{}.xml", std::process::id()));
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).and_then(|mut file| file.write_all(&bytes)).is_ok();
+    let held = written.then(|| std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&path).ok()).flatten();
+    let created = held.is_some_and(|mut file| {
+        let mut back = Vec::new();
+        file.read_to_end(&mut back).is_ok() && back == bytes && schtasks(&["/Create", "/F", "/TN", name, "/XML", &path.display().to_string()]).is_some()
+    });
+    let _ = std::fs::remove_file(&path);
+    created
 }
 
 struct Internet(*mut c_void);

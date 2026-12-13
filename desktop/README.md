@@ -49,6 +49,12 @@ A source is captured only while a device watches it. Shares are remembered and f
 
 With "Keep running in the tray" on, closing the window keeps the hub running. "Start with Windows" starts it at sign-in as a tray icon. Only one hub runs per Windows session.
 
+## Programs run as administrator
+
+The hub runs with your normal rights, and Windows keeps such a program from sending input to one that runs as administrator. "Control programs run as administrator" in Settings, after one UAC prompt, adds a scheduled task that starts a small helper with administrator rights when you sign in. It carries the mouse and keyboard input from controlling devices, and accepts it only from this copy of the hub. Switching it off removes the task, again after a UAC prompt.
+
+While it is on, a program running as you could use the helper to control programs that run as administrator. Turn it on only when Manifold is installed in a folder only administrators can change, such as Program Files, since the task starts whatever program is at that path.
+
 ## UAC prompts and the lock screen
 
 UAC prompts and the lock screen are on Windows' secure desktop, which ordinary programs cannot capture or control. "Show UAC prompts and lock screen" in Settings installs a service, "Manifold secure desktop", that runs a copy of the hub as SYSTEM from `C:\Program Files\Manifold Secure Desktop` and streams the secure desktop while it is up.

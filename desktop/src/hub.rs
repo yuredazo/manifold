@@ -62,6 +62,7 @@ pub enum Input {
     Command(Command),
     Rumble { device_key: String, stream_id: u16, pad: u8, large: u8, small: u8 },
     SecureDesktopChanged { on: bool, done: bool },
+    AdminInputChanged { on: bool, done: bool },
 }
 
 pub enum Command {
@@ -91,7 +92,7 @@ pub enum Command {
     SetOfferCameras(bool),
     SetCloseToTray(bool),
     SetAutostart(bool),
-    SetRunAsAdmin(bool),
+    SetAdminInput(bool),
     SetSecureDesktop(bool),
     LookUpPublic,
     Quit,
@@ -188,14 +189,15 @@ pub struct Snapshot {
     pub offer_cameras: bool,
     pub close_to_tray: bool,
     pub autostart: bool,
-    pub run_as_admin: bool,
+    pub admin_input: bool,
+    pub admin_busy: bool,
+    // Some(on) when switching to `on` failed.
+    pub admin_failed: Option<bool>,
     pub secure_desktop: bool,
     pub secure_busy: bool,
     pub secure_outdated: bool,
     // Some(on) when switching to `on` failed.
     pub secure_failed: Option<bool>,
-    // A copy with administrator rights is starting, and this one exits.
-    pub restart: bool,
     // Bumped when a UAC prompt or the lock screen goes away, which leaves the window to be painted again whole.
     pub repaint: u32,
 }
@@ -225,8 +227,10 @@ pub struct Hub {
     refused: HashMap<String, Vec<(String, Refusal)>>,
     picker: Option<Vec<Shareable>>,
     public_address: PublicAddress,
-    restart: bool,
     autostart: bool,
+    admin_input: bool,
+    admin_busy: bool,
+    admin_failed: Option<bool>,
     secure_desktop: bool,
     secure_busy: bool,
     secure_failed: Option<bool>,
@@ -249,11 +253,10 @@ impl Hub {
         let saver = storage.clone();
         let mut sharing = Sharing::new(Capture::new(out.clone()), out.clone(), storage.read(SHARES_FILE).as_deref(), move |text| saver.write(SHARES_FILE, text));
         sharing.offer_cameras = settings.offer_cameras;
-        // Start with Windows from before the setting was on still points at the Run key, which would start the hub without the rights.
-        if settings.run_as_admin && system::is_elevated() && system::autostart_enabled(false) {
-            system::set_autostart(true, true);
+        let admin_input = crate::admin::installed();
+        if admin_input {
+            crate::admin::start();
         }
-        let autostart = system::autostart_enabled(settings.run_as_admin);
         Self {
             watching: Watching::new(out.clone()),
             inputs,
@@ -274,8 +277,10 @@ impl Hub {
             refused: HashMap::new(),
             picker: None,
             public_address: PublicAddress::Unknown,
-            restart: false,
-            autostart,
+            autostart: system::autostart_enabled(),
+            admin_input,
+            admin_busy: false,
+            admin_failed: None,
             secure_desktop: secure_installed(),
             secure_busy: false,
             secure_failed: None,
@@ -368,6 +373,15 @@ impl Hub {
                 self.secure_busy = false;
                 self.secure_desktop = secure_installed();
                 self.secure_failed = (!done).then_some(on);
+                self.dirty = true;
+            }
+            Input::AdminInputChanged { on, done } => {
+                self.admin_busy = false;
+                self.admin_input = crate::admin::installed();
+                self.admin_failed = (!done).then_some(on);
+                if self.admin_input {
+                    crate::admin::start();
+                }
                 self.dirty = true;
             }
         }
@@ -466,24 +480,21 @@ impl Hub {
             }
             Command::SetCloseToTray(on) => self.settings.set_close_to_tray(on),
             Command::SetAutostart(on) => {
-                system::set_autostart(on, self.settings.run_as_admin);
-                self.autostart = system::autostart_enabled(self.settings.run_as_admin);
+                system::set_autostart(on);
+                self.autostart = system::autostart_enabled();
             }
-            Command::SetRunAsAdmin(on) => {
-                if on && !system::is_elevated() {
-                    if system::start_elevated(false) {
-                        self.settings.set_run_as_admin(true);
-                        self.restart = true;
-                    }
-                    return;
+            // The UAC prompts for the helper and the service can stay open for a while, and the network must not wait for them.
+            Command::SetAdminInput(on) => {
+                if !self.admin_busy {
+                    self.admin_busy = true;
+                    self.admin_failed = None;
+                    let out = self.out.clone();
+                    std::thread::spawn(move || {
+                        let done = crate::admin::set_installed(on);
+                        let _ = out.send(Input::AdminInputChanged { on, done });
+                    });
                 }
-                self.settings.set_run_as_admin(on);
-                if self.autostart {
-                    system::set_autostart(true, on);
-                }
-                self.autostart = system::autostart_enabled(on);
             }
-            // The UAC prompt for the service can stay open for a while, and the network must not wait for it.
             Command::SetSecureDesktop(on) => {
                 if !self.secure_busy {
                     self.secure_busy = true;
@@ -886,12 +897,13 @@ impl Hub {
             offer_cameras: self.settings.offer_cameras,
             close_to_tray: self.settings.close_to_tray,
             autostart: self.autostart,
-            run_as_admin: self.settings.run_as_admin,
+            admin_input: self.admin_input,
+            admin_busy: self.admin_busy,
+            admin_failed: self.admin_failed,
             secure_desktop: self.secure_desktop,
             secure_busy: self.secure_busy,
             secure_outdated: self.secure_desktop && secure_outdated(),
             secure_failed: self.secure_failed,
-            restart: self.restart,
             repaint: self.repaint,
         }
     }

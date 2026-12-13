@@ -269,7 +269,13 @@ pub fn apply(app: &AppWindow, snapshot: Snapshot) {
     hub.set_offer_cameras(snapshot.offer_cameras);
     hub.set_autostart(snapshot.autostart);
     hub.set_close_to_tray(snapshot.close_to_tray);
-    hub.set_run_as_admin(snapshot.run_as_admin);
+    hub.set_admin_input(snapshot.admin_input);
+    hub.set_admin_detail(text(match (snapshot.admin_busy, snapshot.admin_failed) {
+        (true, _) => "Waiting for Windows",
+        (false, Some(true)) => "Could not set up the helper",
+        (false, Some(false)) => "Could not remove the helper",
+        (false, None) => "Programs you run could control them too",
+    }));
     hub.set_repaint(snapshot.repaint as i32);
     hub.set_secure_desktop(snapshot.secure_desktop);
     hub.set_secure_detail(text(match (snapshot.secure_busy, snapshot.secure_failed, snapshot.secure_outdated) {
@@ -355,7 +361,7 @@ pub fn bind(app: &AppWindow, out: Sender<Input>) {
     on!(on_set_autostart, |on| Command::SetAutostart(on));
     on!(on_set_close_to_tray, |on| Command::SetCloseToTray(on));
     on!(on_set_offer_cameras, |on| Command::SetOfferCameras(on));
-    on!(on_set_run_as_admin, |on| Command::SetRunAsAdmin(on));
+    on!(on_set_admin_input, |on| Command::SetAdminInput(on));
     on!(on_set_secure_desktop, |on| Command::SetSecureDesktop(on));
     on!(on_look_up_public, | | Command::LookUpPublic);
     hub.on_open_url(|url| crate::system::open_url(&url));

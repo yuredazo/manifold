@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod admin;
 mod capture;
 mod discovery;
 mod hub;
@@ -30,6 +31,7 @@ slint::include_modules!();
 
 // A hub started hidden has no window to bring back but the tray icon, so it always has one.
 static STARTED_HIDDEN: AtomicBool = AtomicBool::new(false);
+const OLD_TASK: &str = "Manifold";
 
 fn native_window(app: &AppWindow) -> Option<HWND> {
     app.window().with_winit_window(|window| match window.window_handle().ok()?.as_raw() {
@@ -66,24 +68,32 @@ fn close_window(app: &AppWindow, out: &Sender<Input>) {
     }
 }
 
+// Earlier versions could run the whole hub as administrator, started at sign-in by a task. A hub started with those
+// rights moves that setup over once and starts again with Explorer's, so the hub itself never runs elevated.
+fn leave_elevation(hidden: bool) -> bool {
+    if system::task_exists(OLD_TASK) && system::delete_task(OLD_TASK) {
+        system::set_autostart(true);
+    }
+    if store::take_run_as_admin(&store::Storage::open()) {
+        admin::install();
+    }
+    system::start_as_user(if hidden { system::HIDDEN_FLAG } else { "" })
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let arguments: Vec<String> = std::env::args().collect();
-    if let Some(code) = secure::run_mode(&arguments) {
+    if let Some(code) = secure::run_mode(&arguments).or_else(|| admin::run_mode(&arguments)) {
         std::process::exit(code);
     }
-    if let Some(process_id) = arguments.iter().position(|arg| arg == system::WAIT_FLAG).and_then(|at| arguments.get(at + 1)?.parse().ok()) {
-        system::wait_for_exit(process_id);
+    let hidden = arguments.iter().any(|arg| arg == system::HIDDEN_FLAG);
+    if system::is_elevated() && leave_elevation(hidden) {
+        return Ok(());
     }
     // Two hubs would fight over the UDP port and the identity file, so a second launch only brings up the first.
     // The handle stays open for the life of the process.
     let _single = unsafe { CreateMutexW(None, true, w!("Local\\dev.mkzk.manifold.hub")) };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         tray::show_running_hub();
-        return Ok(());
-    }
-    let hidden = arguments.iter().any(|arg| arg == system::HIDDEN_FLAG);
-    // A refused prompt leaves this copy running without the rights rather than not at all.
-    if store::Settings::load(&store::Storage::open()).run_as_admin && !system::is_elevated() && system::start_elevated(hidden) {
         return Ok(());
     }
     STARTED_HIDDEN.store(hidden, Ordering::Relaxed);
@@ -98,11 +108,6 @@ fn main() -> Result<(), slint::PlatformError> {
     let weak = app.as_weak();
     let hub = Hub::new(store::Storage::open(), out.clone(), inputs, move |snapshot| {
         let _ = weak.upgrade_in_event_loop(move |app| {
-            if snapshot.restart {
-                tray::remove();
-                let _ = slint::quit_event_loop();
-                return;
-            }
             tray::sync(snapshot.close_to_tray || STARTED_HIDDEN.load(Ordering::Relaxed), snapshot.paused);
             ui::apply(&app, snapshot);
         });

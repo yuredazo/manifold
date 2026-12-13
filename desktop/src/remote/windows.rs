@@ -1,4 +1,5 @@
 use super::{Rect, Target};
+use crate::admin;
 use crate::capture::ShareKind;
 use crate::secure::{self, RawInput};
 use manifold_protocol::control::{MouseButton, PadState};
@@ -195,8 +196,12 @@ pub fn type_text(text: &str) {
 
 fn send_key(unicode: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) {
     let scan = if flags.contains(KEYEVENTF_UNICODE) { unicode } else { scan };
+    let raw = RawInput { kind: INPUT_KEYBOARD.0, dx: 0, dy: 0, data: 0, flags: flags.0, scan };
     if secure::showing() {
-        secure::send(&[RawInput { kind: INPUT_KEYBOARD.0, dx: 0, dy: 0, data: 0, flags: flags.0, scan }]);
+        secure::send(&[raw]);
+        return;
+    }
+    if admin::send(&[raw]) {
         return;
     }
     let input = INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: Default::default(), wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
@@ -289,11 +294,15 @@ pub fn move_to(x: i32, y: i32) {
     send(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, x, y, 0);
 }
 
-// Windows drops input aimed at a program running as administrator unless this one is too. A UAC prompt or the lock
-// screen takes input only from the secure desktop helper.
+// A UAC prompt or the lock screen takes input only from the secure desktop helper, and a program running as
+// administrator only from the admin input helper.
 fn send(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) {
+    let raw = RawInput { kind: INPUT_MOUSE.0, dx, dy, data: data as u32, flags: flags.0, scan: 0 };
     if secure::showing() {
-        secure::send(&[RawInput { kind: INPUT_MOUSE.0, dx, dy, data: data as u32, flags: flags.0, scan: 0 }]);
+        secure::send(&[raw]);
+        return;
+    }
+    if admin::send(&[raw]) {
         return;
     }
     let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };

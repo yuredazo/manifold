@@ -8,6 +8,7 @@ const REMOVE_FLAG: &str = "--remove-secure";
 
 // The layout of secure_link::Input in native/secure/secure_link.h.
 #[repr(C, packed)]
+#[derive(Clone, Copy)]
 pub struct RawInput {
     pub kind: u32,
     pub dx: i32,

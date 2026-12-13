@@ -74,7 +74,7 @@ Hubs pair once by comparing a six digit code shown on both screens, then reconne
 
 A paired phone can control a window or display the PC shares, once "Control PC" is on for it in the PC hub. On the phone, open the feed and tap the pointer button. You get a pointer mode, a game mode with on-screen buttons, a full PC keyboard, controllers that appear on the PC as Xbox 360 controllers (needs the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) driver), and with "Share clipboard" on, copied text both ways.
 
-Input from the phone reaches the PC as if typed there, so give control only to devices you trust. Controlling a program that runs as administrator needs the hub to run as administrator. UAC prompts and the lock screen need an optional service, see [desktop/README.md](desktop/README.md#uac-prompts-and-the-lock-screen).
+Input from the phone reaches the PC as if typed there, so give control only to devices you trust. The hub never runs as administrator. Programs that do, UAC prompts and the lock screen need optional helpers, see [desktop/README.md](desktop/README.md#programs-run-as-administrator).
 
 ## Security
 

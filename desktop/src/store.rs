@@ -128,7 +128,6 @@ pub struct Settings {
     // Off by default: it keeps cameras out of the Share list altogether, so one cannot be shared by mistake.
     pub offer_cameras: bool,
     pub stream_profile: StreamProfile,
-    pub run_as_admin: bool,
 }
 
 impl Settings {
@@ -138,7 +137,6 @@ impl Settings {
             close_to_tray: storage.read(TRAY_KEY).as_deref() == Some("on"),
             offer_cameras: storage.read(CAMERAS_KEY).as_deref() == Some("on"),
             stream_profile: StreamProfile::of(storage.read(PROFILE_KEY).as_deref().unwrap_or("")),
-            run_as_admin: storage.read(ADMIN_KEY).as_deref() == Some("on"),
         }
     }
 
@@ -152,11 +150,6 @@ impl Settings {
         self.write_flag(CAMERAS_KEY, on);
     }
 
-    pub fn set_run_as_admin(&mut self, on: bool) {
-        self.run_as_admin = on;
-        self.write_flag(ADMIN_KEY, on);
-    }
-
     pub fn set_stream_profile(&mut self, profile: StreamProfile) {
         self.stream_profile = profile;
         self.storage.write(PROFILE_KEY, profile.id());
@@ -165,4 +158,13 @@ impl Settings {
     fn write_flag(&self, key: &str, on: bool) {
         self.storage.write(key, if on { "on" } else { "off" });
     }
+}
+
+// Earlier versions ran the whole hub as administrator when this was on. It is read once, when moving that setup over.
+pub fn take_run_as_admin(storage: &Storage) -> bool {
+    let on = storage.read(ADMIN_KEY).as_deref() == Some("on");
+    if on {
+        storage.write(ADMIN_KEY, "off");
+    }
+    on
 }

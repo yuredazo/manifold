@@ -19,6 +19,7 @@ const NATIVE: &[&str] = &[
     "native/encode/h264_encoder.cpp",
     "native/encode/aac_encoder.cpp",
     "native/encode/mft.cpp",
+    "native/secure/admin_input.cpp",
     "native/secure/secure_client.cpp",
     "native/secure/secure_helper.cpp",
     "native/secure/secure_service.cpp",
