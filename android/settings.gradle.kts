@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "manifold"
 
-include(":sdk", ":hub", ":probe")
+include(":sdk", ":app", ":probe")

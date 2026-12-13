@@ -16,7 +16,7 @@ class NoiseVectorsTest {
     }
 
     private fun vectors(): List<Vector> {
-        val text = File("../fixtures/noise_vectors.txt").readText().replace("\r\n", "\n")
+        val text = File("../../fixtures/noise_vectors.txt").readText().replace("\r\n", "\n")
         return text.split("\n\n").filter { it.isNotBlank() }.map { block ->
             val lines = block.lines().filter { it.isNotBlank() }
             val fields = HashMap<String, String>()

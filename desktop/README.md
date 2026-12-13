@@ -13,23 +13,23 @@ To install a release, unzip `manifold-hub-windows-v<version>.zip` from the [rele
 
 ## Build and run
 
-On Windows you need Rust stable, Visual Studio with the "Desktop development with C++" workload, and Python 3 to package a release. From this folder:
+On Windows you need Rust stable, Visual Studio with the "Desktop development with C++" workload, and Python 3 to package a release. From the repository root:
 
 ```sh
 cargo test -p manifold-protocol
 cargo run -p manifold-hub
 cargo build --release -p manifold-hub
-./package.ps1 -Out manifold-hub-windows.zip
+./scripts/package.ps1 -Out manifold-hub-windows.zip
 ```
 
-The first build downloads the Spout 2.007.017 sources with `curl` (a pinned archive checked by SHA-256) and unpacks them with `tar`, so it needs internet access. The release build is `target/release/manifold_hub.exe`. `package.ps1` zips it with a `licenses` folder: Manifold's licence, Spout's BSD 2-Clause licence, and the licence of every Rust crate linked in, which `notices.py` collects from the cargo registry.
+The first build downloads the Spout 2.007.017 sources with `curl` (a pinned archive checked by SHA-256) and unpacks them with `tar`, so it needs internet access. The release build is `target/release/manifold_hub.exe`. `scripts/package.ps1` zips it with a `licenses` folder: Manifold's licence, Spout's BSD 2-Clause licence, and the licence of every Rust crate linked in, which `notices.py` collects from the cargo registry.
 
 | Path | What it is |
 | --- | --- |
-| `protocol` | The network protocol, a port of the Android hub's `network/protocol` and `network/stream`. |
-| `hub/src` | The app: network thread, sharing, watching, players, storage, tray and updater. |
-| `hub/ui` | The Slint interface, its icons and the logo the app icon is drawn from. |
-| `hub/native` | C++ that captures windows, displays, cameras and Spout senders and encodes H.264 and AAC, called through `bridge.cpp`. |
+| `../core` | The network protocol, a port of the Android hub's `network/protocol` and `network/stream`. |
+| `src` | The app: network thread, sharing, watching, players, storage, tray and updater. |
+| `ui` | The Slint interface, its icons and the logo the app icon is drawn from. |
+| `native` | C++ that captures windows, displays, cameras and Spout senders and encodes H.264 and AAC, called through `bridge.cpp`. |
 
 ## Pairing with a phone
 

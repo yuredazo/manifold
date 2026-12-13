@@ -1,6 +1,6 @@
 # Manifold protocol and security model
 
-What the hub and the SDK do on one phone, as of protocol version 1, written from the source: the registry and access rules are in `hub/src/main/kotlin/dev/mkzk/manifold/hub/broker`. Most apps should use `ManifoldSender` and `ManifoldReceiver` and never touch the AIDL. This is for people who write another client, review the hub, or want to know what they are trusting.
+What the hub and the SDK do on one phone, as of protocol version 1, written from the source: the registry and access rules are in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/broker`. Most apps should use `ManifoldSender` and `ManifoldReceiver` and never touch the AIDL. This is for people who write another client, review the hub, or want to know what they are trusting.
 
 ## Roles
 
@@ -21,7 +21,7 @@ The SDK keeps the binding alive. If the hub dies, is updated or is force-stopped
 
 ## The interface
 
-Defined in `sdk/src/main/aidl/dev/mkzk/manifold/`.
+Defined in `android/sdk/src/main/aidl/dev/mkzk/manifold/`.
 
 | Call | Who | Meaning |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ The AIDL files are the wire contract; changing a method's signature or order bre
 - Add new `SenderInfo` fields at the end. Older readers skip fields they do not know.
 - Raise `Manifold.PROTOCOL_VERSION` for any change an older client cannot handle. The SDK treats a different version as incompatible.
 
-`onAccess` was added this way, at the end of `IManifoldReceiver`, without a version bump: an older receiver ignores the call and simply sees no frames until the owner allows it. The public Kotlin API is separate and is listed in `sdk/api/sdk.api`.
+`onAccess` was added this way, at the end of `IManifoldReceiver`, without a version bump: an older receiver ignores the call and simply sees no frames until the owner allows it. The public Kotlin API is separate and is listed in `android/sdk/api/sdk.api`.
 
 ## Security model
 

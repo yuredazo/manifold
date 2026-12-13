@@ -24,13 +24,13 @@ A subscription can be made before the sender exists; it is delivered when a send
 
 ## Using the SDK
 
-There is no public Maven artifact yet. Publish the SDK to a local repository:
+There is no public Maven artifact yet. Publish the SDK to a local repository from the `android` folder:
 
 ```sh
 ./gradlew :sdk:publishReleasePublicationToLocalRepository
 ```
 
-This writes `dev.mkzk.manifold:manifold-sdk:1.1.0` to `sdk/build/repo`. Add that folder as a Maven repository, or include the `sdk` module as a Gradle project.
+This writes `dev.mkzk.manifold:manifold-sdk:1.1.0` to `android/sdk/build/repo`. Add that folder as a Maven repository, or include the `sdk` module as a Gradle project.
 
 ### Sending
 
@@ -81,7 +81,7 @@ The receiver owns the surface and audio pipe it passes in and releases them afte
 - Sender names are 1 to 64 characters with no control characters. `Manifold.isValidName` checks one.
 - Bad arguments throw `IllegalArgumentException` at once.
 
-The public API is listed in `sdk/api/sdk.api`. The wire protocol and the hub's behavior are in [PROTOCOL.md](docs/PROTOCOL.md).
+The public API is listed in `android/sdk/api/sdk.api`. The wire protocol and the hub's behavior are in [PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Between devices
 

@@ -1,6 +1,6 @@
 """Writes the licence texts of every crate linked into the Windows hub, for the release zip.
 
-Usage: python notices.py <output file>. Run from the windows folder after a build, so the registry holds every crate.
+Usage: python notices.py <output file>. Run from the repository root after a build, so the registry holds every crate.
 """
 
 import json

@@ -22,16 +22,19 @@ sender app -> encoder Surface (hub A) -> UDP -> decoder (hub B) -> receiver app'
 
 | Directory | Contents |
 | --- | --- |
-| `sdk` | The Android library: `Manifold`, `ManifoldSender`, `ManifoldReceiver`, the internal `ManifoldConnection` that keeps the hub binding alive, and the AIDL files. |
-| `hub` | The Android hub app. |
-| `desktop` | A Cargo workspace with the protocol crate and the Windows hub. Its native Windows capture code is C++. |
+| `android` | The Gradle project for Android, with the modules below. |
+| `android/sdk` | The Android library: `Manifold`, `ManifoldSender`, `ManifoldReceiver`, the internal `ManifoldConnection` that keeps the hub binding alive, and the AIDL files. |
+| `android/app` | The Android hub app. |
+| `android/probe` | The cross-process test app. It depends only on the SDK. |
+| `core` | The network protocol in Rust, used by the Windows hub. |
+| `desktop` | The Windows hub. Its native Windows capture code is C++. |
 | `fixtures` | Bytes the Android hub produces and the official Noise test vectors. The Kotlin and the Rust tests both read them. |
-| `probe` | The cross-process test app. It depends only on the SDK. |
 | `docs` | Protocol, network and architecture notes. |
+| `scripts` | The release script and the Windows packaging it uses. |
 
 ## Android hub
 
-The code is in `hub/src/main/kotlin/dev/mkzk/manifold/hub/`, one package per feature. Tests are under `hub/src/test` in the same packages.
+The code is in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/`, one package per feature. Tests are under `android/app/src/test` in the same packages.
 
 | Package | What it does |
 | --- | --- |
@@ -61,30 +64,30 @@ The `Registry` takes one lock for every change and publishes a snapshot as a `St
 
 ## Desktop hub
 
-`desktop` is a Cargo workspace. `protocol` (crate `manifold-protocol`) holds the network protocol and its tests. `hub` (crate `manifold-hub`, executable `manifold_hub`) is the app for Windows.
+The repository root is a Cargo workspace. `core` (crate `manifold-protocol`) holds the network protocol and its tests. `desktop` (crate `manifold-hub`, executable `manifold_hub`) is the app for Windows.
 
 | Path | What it does |
 | --- | --- |
-| `protocol/src` | A Rust port of the Android hub's `network/protocol` and `network/stream`. `Endpoint` does no I/O: it is fed datagrams and ticks, and queues datagrams to send and events to report. |
-| `hub/src/hub.rs` | `Hub`, the network thread. It owns the UDP socket, the `Endpoint`, pairing, `Sharing`, `Watching`, `Discovery` and the settings, and publishes a `Snapshot` for the window. |
-| `hub/src/sharing.rs` | Offers windows, displays, cameras, and Spout and Lantern senders to other devices, saves the shares and finds a saved share again. |
-| `hub/src/capture` | One worker thread for capture calls. `windows.rs` calls the C++ in `native/bridge.cpp`. |
-| `hub/src/remote` | Applies a phone's mouse, keyboard and controller input: `SendInput` and ViGEmBus. |
-| `hub/src/watching.rs`, `hub/src/player` | Rebuild frames and play each feed in its own window with Media Foundation decoders, Direct3D 11 and WASAPI. |
-| `hub/src/secure.rs`, `hub/native/secure` | The optional SYSTEM service and helper that show UAC prompts and the lock screen. |
-| `hub/src/ui.rs`, `hub/ui` | The Slint window. `ui.rs` turns a `Snapshot` into window properties and window callbacks into commands. |
-| `hub/src/system` | Windows helpers: addresses, HTTPS, clipboard, start at login, elevation. |
-| `hub/src/store.rs`, `tray.rs`, `update.rs`, `discovery.rs` | App data and the identity key, the Windows tray icon, the updater and the pairing beacon. |
-| `hub/native` | C++ capture and encoding for Windows: window, display, camera, Spout and Lantern capturers, each a `FrameSource` that hands NV12 pictures to a `FramePump`, which encodes the newest one at up to the share's frame rate and repeats it while the source is still. Window, Spout and Lantern capture scale and convert color on the GPU with `Nv12Converter`. Sound of one application comes from process loopback. H.264 and AAC use Media Foundation transforms. |
+| `core/src` | A Rust port of the Android hub's `network/protocol` and `network/stream`. `Endpoint` does no I/O: it is fed datagrams and ticks, and queues datagrams to send and events to report. |
+| `desktop/src/hub.rs` | `Hub`, the network thread. It owns the UDP socket, the `Endpoint`, pairing, `Sharing`, `Watching`, `Discovery` and the settings, and publishes a `Snapshot` for the window. |
+| `desktop/src/sharing.rs` | Offers windows, displays, cameras, and Spout and Lantern senders to other devices, saves the shares and finds a saved share again. |
+| `desktop/src/capture` | One worker thread for capture calls. `windows.rs` calls the C++ in `native/bridge.cpp`. |
+| `desktop/src/remote` | Applies a phone's mouse, keyboard and controller input: `SendInput` and ViGEmBus. |
+| `desktop/src/watching.rs`, `desktop/src/player` | Rebuild frames and play each feed in its own window with Media Foundation decoders, Direct3D 11 and WASAPI. |
+| `desktop/src/secure.rs`, `desktop/native/secure` | The optional SYSTEM service and helper that show UAC prompts and the lock screen. |
+| `desktop/src/ui.rs`, `desktop/ui` | The Slint window. `ui.rs` turns a `Snapshot` into window properties and window callbacks into commands. |
+| `desktop/src/system` | Windows helpers: addresses, HTTPS, clipboard, start at login, elevation. |
+| `desktop/src/store.rs`, `tray.rs`, `update.rs`, `discovery.rs` | App data and the identity key, the Windows tray icon, the updater and the pairing beacon. |
+| `desktop/native` | C++ capture and encoding for Windows: window, display, camera, Spout and Lantern capturers, each a `FrameSource` that hands NV12 pictures to a `FramePump`, which encodes the newest one at up to the share's frame rate and repeats it while the source is still. Window, Spout and Lantern capture scale and convert color on the GPU with `Nv12Converter`. Sound of one application comes from process loopback. H.264 and AAC use Media Foundation transforms. |
 
 The window runs on the main thread and the network on its own. Everything that reaches the network thread arrives on one channel of `Input`: datagrams from a receive thread, commands from the window, encoded frames from capture, and results from the updater and address lookups. Only the network thread touches the `Endpoint`, `Sharing` and `Watching`. Each player window has its own thread and gets frames on a channel.
 
 ## The two protocol implementations
 
-The Kotlin `network/protocol` package and the Rust `protocol` crate implement the same packet format, written separately. `fixtures/compat.txt` holds bytes the Kotlin code produced, and a Kotlin test and a Rust test both compare their output with it, so the two cannot drift apart without a failing test. Both check their handshakes against `fixtures/noise_vectors.txt`, the official Noise test vectors.
+The Kotlin `network/protocol` package and the Rust `core` crate implement the same packet format, written separately. `fixtures/compat.txt` holds bytes the Kotlin code produced, and a Kotlin test and a Rust test both compare their output with it, so the two cannot drift apart without a failing test. Both check their handshakes against `fixtures/noise_vectors.txt`, the official Noise test vectors.
 
 ## Adding a feature
 
 Android hub: create a package and take what it needs as constructor parameters, not from a global. If the system creates part of it, declare it in `AndroidManifest.xml` with its full package path and read the graph with `context.hubGraph`. Build it in `HubGraph` and pass it to the screens from `HubShell`.
 
-Desktop hub: create a module under `hub/src`. If it needs network events, give `Hub` a field for it and call it from `Hub::event`. Put what the window shows into `Snapshot`, and turn window callbacks into `Command`s in `ui.rs`.
+Desktop hub: create a module under `desktop/src`. If it needs network events, give `Hub` a field for it and call it from `Hub::event`. Put what the window shows into `Snapshot`, and turn window callbacks into `Command`s in `ui.rs`.

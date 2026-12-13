@@ -6,16 +6,16 @@ Before a larger change, open an issue to say what you plan. Installed apps and o
 
 ## Building and testing
 
-Android needs JDK 17 and the Android SDK (compile SDK 37):
+Android needs JDK 17 and the Android SDK (compile SDK 37). From the `android` folder:
 
 ```sh
-./gradlew :hub:assembleDebug      # the hub
-./gradlew :hub:assembleRelease    # see "Signing" below
+./gradlew :app:assembleDebug      # the hub
+./gradlew :app:assembleRelease    # see "Signing" below
 ./gradlew :probe:assembleDebug    # the cross-process test app
-./gradlew :sdk:testDebugUnitTest :hub:testDebugUnitTest
+./gradlew :sdk:testDebugUnitTest :app:testDebugUnitTest
 ```
 
-The desktop hub's requirements and build steps are in [desktop/README.md](desktop/README.md#build-and-run). Before a pull request, run from `desktop`:
+The desktop hub's requirements and build steps are in [desktop/README.md](desktop/README.md#build-and-run). Before a pull request, run from the repository root:
 
 ```sh
 cargo clippy --workspace --all-targets -- -D warnings
@@ -27,7 +27,7 @@ cargo test -p manifold-protocol
 Unit tests cannot cover hub death, sender death, a receiver that disappears or API misuse across processes. The probe app runs senders and receivers in separate processes and checks those. Install the hub first. The probe is a receiver, so before its first run open the hub, go to Apps and set "Manifold probe" to Allowed; until then its video checks fail with zero frames.
 
 ```sh
-adb install -r probe/build/outputs/apk/debug/probe-debug.apk
+adb install -r android/probe/build/outputs/apk/debug/probe-debug.apk
 adb shell am force-stop dev.mkzk.manifold.probe
 adb shell am start -n dev.mkzk.manifold.probe/.MainActivity --es phase basic
 adb logcat -s PROBE
@@ -48,19 +48,19 @@ Force-stop the probe before each phase, or Android hands the intent to the runni
 
 ## Changing the SDK API
 
-`sdk/api/sdk.api` lists the public API. The binary-compatibility check that wrote it does not run on the Kotlin built into AGP 9, which the project uses, so update the file by hand when the API changes and say so in the pull request. The SDK uses `explicitApi()`, so every public declaration states its visibility and type.
+`android/sdk/api/sdk.api` lists the public API. The binary-compatibility check that wrote it does not run on the Kotlin built into AGP 9, which the project uses, so update the file by hand when the API changes and say so in the pull request. The SDK uses `explicitApi()`, so every public declaration states its visibility and type.
 
 ## Changing the protocol
 
 Both protocols have installed clients that cannot be updated: the AIDL interface between apps and the hub, and the packets between hubs.
 
 - AIDL: add methods and `SenderInfo` fields at the end, and raise `Manifold.PROTOCOL_VERSION` for any change an older client cannot handle. See [PROTOCOL.md](docs/PROTOCOL.md#versioning).
-- Packets: `hub/.../network/protocol` (Kotlin) and `desktop/protocol` (Rust) implement the same format and change together. `CompatFixturesTest` and `desktop/protocol/tests/compat.rs` compare their output with `fixtures/compat.txt`, bytes the Kotlin code produced, so a format change fails both suites until the fixture and both implementations agree.
+- Packets: `android/app/.../network/protocol` (Kotlin) and `core` (Rust) implement the same format and change together. `CompatFixturesTest` and `core/tests/compat.rs` compare their output with `fixtures/compat.txt`, bytes the Kotlin code produced, so a format change fails both suites until the fixture and both implementations agree.
 - A device acknowledges and ignores control messages it does not understand, so a newer device cannot make an older one drop the link. Keep that when adding messages.
 
 ## Signing
 
-`:hub:assembleRelease` reads `keystore.properties` in the repository root, which is not committed:
+`:app:assembleRelease` reads `android/keystore.properties`, which is not committed:
 
 ```properties
 storeFile=path/to/release.jks
@@ -73,14 +73,14 @@ Without it the release build is signed with the debug key so you can still insta
 
 ## Releases
 
-Releases are built and published from a PC with `release.ps1`. There is no CI.
+Releases are built and published from a PC with `scripts/release.ps1`. There is no CI.
 
 ```powershell
-./release.ps1            # build and check everything, publish nothing
-./release.ps1 -Publish   # the same, then create the GitHub release
+./scripts/release.ps1            # build and check everything, publish nothing
+./scripts/release.ps1 -Publish   # the same, then create the GitHub release
 ```
 
-It needs a clean working tree whose commit is pushed, `keystore.properties` with the release key, the Android SDK and the Windows build tools. It reads `versionName` in `hub/build.gradle.kts` and `version` in `desktop/hub/Cargo.toml`, stops if they differ or the tag exists on GitHub, and then:
+It needs a clean working tree whose commit is pushed, `android/keystore.properties` with the release key, the Android SDK and the Windows build tools. It reads `versionName` in `android/app/build.gradle.kts` and `version` in `desktop/Cargo.toml`, stops if they differ or the tag exists on GitHub, and then:
 
 1. runs the SDK and hub unit tests, builds the release APK and checks that it carries the release signature;
 2. runs Clippy and the protocol tests, builds the Windows hub and zips it with its licence files;
