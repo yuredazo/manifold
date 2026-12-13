@@ -43,9 +43,9 @@ internal class ReceiveStats(private var windowStart: Long) {
     private var previousTimestamp = 0
     private var hasPrevious = false
 
-    fun fragment(byteCount: Int) {
+    fun fragments(count: Int, byteCount: Long) {
         bytes += byteCount
-        reportFragments++
+        reportFragments += count
     }
 
     fun frame(arrivedAt: Long, timestamp: Int, assemblyNs: Long) {

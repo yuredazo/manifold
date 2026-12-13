@@ -12,19 +12,15 @@ import dev.mkzk.manifold.hub.broker.SenderLink
 import dev.mkzk.manifold.hub.network.codec.AacDecoder
 import dev.mkzk.manifold.hub.network.codec.AlphaUnpacker
 import dev.mkzk.manifold.hub.network.codec.H264Decoder
-import dev.mkzk.manifold.hub.network.protocol.ClipboardAssembler
-import dev.mkzk.manifold.hub.network.protocol.ClipboardParts
+import dev.mkzk.manifold.hub.network.core.NativeEndpoint
+import dev.mkzk.manifold.hub.network.core.ReceivedFrame
+import dev.mkzk.manifold.hub.network.core.StreamCounts
 import dev.mkzk.manifold.hub.network.protocol.Control
-import dev.mkzk.manifold.hub.network.protocol.ControlCodec
 import dev.mkzk.manifold.hub.network.protocol.Device
-import dev.mkzk.manifold.hub.network.protocol.Endpoint
 import dev.mkzk.manifold.hub.network.protocol.FeedInfo
 import dev.mkzk.manifold.hub.network.protocol.Frame
 import dev.mkzk.manifold.hub.network.protocol.MouseButton
 import dev.mkzk.manifold.hub.network.protocol.PadState
-import dev.mkzk.manifold.hub.network.stream.Assembled
-import dev.mkzk.manifold.hub.network.stream.FrameBuffer
-import dev.mkzk.manifold.hub.network.stream.KeyframeRequests
 import dev.mkzk.manifold.hub.network.stream.PlayoutClock
 import dev.mkzk.manifold.hub.network.stream.ReceiveStats
 import dev.mkzk.manifold.hub.network.stream.StreamProfile
@@ -79,7 +75,7 @@ internal class PadRumble(val subscriptionId: String, val pad: Int, val large: In
 internal class CopiedText(val subscriptionId: String, val text: String)
 
 internal class RemoteFeeds(
-    private val endpoint: Endpoint,
+    private val endpoint: NativeEndpoint,
     private val registry: Registry,
     private val post: (() -> Unit) -> Unit,
     private val onStats: (List<StreamSnapshot>) -> Unit = {},
@@ -102,14 +98,10 @@ internal class RemoteFeeds(
         val unpacker: AlphaUnpacker?,
         profile: StreamProfile,
     ) {
-        val buffer = FrameBuffer()
-
         // Picture and sound share it, which is what keeps them together.
         val playout = PlayoutClock(SPIKE_MEMORY_NS, profile.maxExtraDelayMs * NANOS_PER_MS, profile.minDelayMs * NANOS_PER_MS, SPIKE_FACTOR, MAX_SHRINK_RATE)
         val videoDue = ArrayDeque<DueFrame>()
         val stats = ReceiveStats(System.nanoTime())
-        val keyframes = KeyframeRequests()
-        var lostSeen = 0
         val subscribedAt = System.nanoTime()
         var shown = false
         var sender: Control.SenderStats? = null
@@ -153,7 +145,6 @@ internal class RemoteFeeds(
     private val controllable = HashMap<String, Set<String>>()
     private val captured = HashSet<String>()
     private val clipboardFeeds = HashMap<String, Set<String>>()
-    private val clipboardParts = HashMap<Pair<String, Int>, ClipboardAssembler>()
 
     // The text both sides hold, sent or received, so a copy is never sent back to where it came from.
     private var lastClipboard: String? = null
@@ -198,18 +189,12 @@ internal class RemoteFeeds(
         val id = stream.streamId
         if (action is RemoteAction.Clipboard) {
             if (stream.feed !in clipboardFeeds[stream.deviceKey].orEmpty() || action.text == lastClipboard) return
-            val parts = ClipboardParts.of(id, ++clipboardSeq, action.text) ?: return
             lastClipboard = action.text
-            parts.forEach { endpoint.sendClipboard(stream.deviceKey, it) }
+            endpoint.copy(stream.deviceKey, id, ++clipboardSeq, action.text)
             return
         }
         if (action is RemoteAction.Text) {
-            var rest = action.text.toByteArray(Charsets.UTF_8)
-            while (rest.isNotEmpty()) {
-                val end = ControlCodec.utf8Prefix(rest, ControlCodec.MAX_TEXT_BYTES)
-                endpoint.sendInput(stream.deviceKey, Control.Text(id, ++stream.keySeq, rest.copyOf(end).toString(Charsets.UTF_8)))
-                rest = rest.copyOfRange(end, rest.size)
-            }
+            endpoint.sendText(stream.deviceKey, id, action.text) { ++stream.keySeq }
             return
         }
         val input = when (action) {
@@ -226,10 +211,9 @@ internal class RemoteFeeds(
         endpoint.sendInput(stream.deviceKey, input)
     }
 
-    fun onClipboard(device: Device, part: Control.Clipboard) {
-        val stream = streams[device.publicKey to part.streamId] ?: return
+    fun onCopied(device: Device, streamId: Int, text: String) {
+        val stream = streams[device.publicKey to streamId] ?: return
         if (stream.feed !in clipboardFeeds[device.publicKey].orEmpty()) return
-        val text = clipboardParts.getOrPut(device.publicKey to part.streamId) { ClipboardAssembler() }.add(part) ?: return
         if (text == lastClipboard) return
         lastClipboard = text
         onClipboard(CopiedText(stream.subscriptionId, text))
@@ -268,29 +252,36 @@ internal class RemoteFeeds(
         onRefused(device.publicKey, stream.feed, refusal.reason)
     }
 
-    fun onVideo(device: Device, streamId: Int, fragment: ByteArray) {
+    fun onReceived(device: Device, streamId: Int, counts: StreamCounts, frames: List<ReceivedFrame>) {
         val stream = streams[device.publicKey to streamId] ?: return
         val now = System.nanoTime()
-        stream.stats.fragment(fragment.size)
-        decode(stream, stream.buffer.add(fragment, now), now)
+        stream.stats.fragments(counts.fragments, counts.bytes)
+        if (counts.resends > 0) stream.stats.resendRequested(counts.resends)
+        if (counts.lost > 0) stream.stats.framesLost(counts.lost)
+        if (counts.keyframeAsked) stream.stats.keyframeRequested()
+        for (received in frames) {
+            stream.stats.frame(now, received.frame.timestamp, received.assemblyNs)
+            val showAt = stream.playout.schedule(now, received.frame.timestamp)
+            stream.stats.playout(showAt - now)
+            stream.videoDue.addLast(DueFrame(received.frame, showAt))
+        }
     }
 
     // Every few milliseconds because a missing piece is only waited for a few frames.
     fun poll(now: Long) {
+        val chosen = profile()
         for (stream in streams.values) {
             val roundTrip = ((endpoint.rttMs(stream.deviceKey) ?: UNKNOWN_RTT_MS) * NANOS_PER_MS).toLong()
-            stream.buffer.nackInterval = (roundTrip * 13 / 10).coerceAtLeast(MIN_NACK_INTERVAL_NS)
-            val chosen = profile()
-            stream.buffer.maxWait = (stream.playout.delay - HOLD_MARGIN_NS).coerceIn(chosen.holdMinMs * NANOS_PER_MS, chosen.holdMaxMs * NANOS_PER_MS)
-            stream.buffer.keyframeMaxWait = chosen.keyframeWaitMs * NANOS_PER_MS
-            val result = stream.buffer.poll(now)
-            for (missing in result.missing) {
-                stream.stats.resendRequested(if (missing.indexes.isEmpty()) 1 else missing.indexes.size)
-                endpoint.requestRetransmit(stream.deviceKey, Control.Nack(stream.streamId, missing.frameId, missing.indexes))
-            }
-            decode(stream, result.frames, now)
-            release(stream, now)
+            endpoint.tune(
+                stream.deviceKey,
+                stream.streamId,
+                nackIntervalNs = (roundTrip * 13 / 10).coerceAtLeast(MIN_NACK_INTERVAL_NS),
+                maxWaitNs = (stream.playout.delay - HOLD_MARGIN_NS).coerceIn(chosen.holdMinMs * NANOS_PER_MS, chosen.holdMaxMs * NANOS_PER_MS),
+                keyframeMaxWaitNs = chosen.keyframeWaitMs * NANOS_PER_MS,
+            )
         }
+        endpoint.poll()
+        for (stream in streams.values) release(stream, now)
     }
 
     private fun release(stream: Received, now: Long) {
@@ -301,20 +292,6 @@ internal class RemoteFeeds(
     }
 
     fun hasStreams() = streams.isNotEmpty()
-
-    private fun decode(stream: Received, frames: List<Assembled>, now: Long) {
-        for (assembled in frames) {
-            stream.stats.frame(now, assembled.frame.timestamp, assembled.assemblyTime)
-            val showAt = stream.playout.schedule(now, assembled.frame.timestamp)
-            stream.stats.playout(showAt - now)
-            stream.videoDue.addLast(DueFrame(assembled.frame, showAt))
-        }
-        val lost = stream.buffer.lostFrames
-        if (lost != stream.lostSeen) {
-            stream.stats.framesLost(lost - stream.lostSeen)
-            stream.lostSeen = lost
-        }
-    }
 
     fun onSenderStats(device: Device, stats: Control.SenderStats) {
         streams[device.publicKey to stats.streamId]?.sender = stats
@@ -330,10 +307,6 @@ internal class RemoteFeeds(
     fun tick(now: Long) {
         var updated = false
         for (stream in streams.values) {
-            if (stream.decoder != null && stream.keyframes.due(now, stream.buffer.needsKeyframe, stream.buffer.repairingKeyframe)) {
-                stream.stats.keyframeRequested()
-                endpoint.requestKeyframe(stream.deviceKey, stream.streamId)
-            }
             stream.stats.report(stream.streamId, System.nanoTime())?.let { endpoint.sendStreamReport(stream.deviceKey, it) }
             val window = stream.stats.window(System.nanoTime()) ?: continue
             val snapshot = StreamSnapshot(stream.feed, stream.deviceName, stream.deviceKey, window, endpoint.rttMs(stream.deviceKey), stream.sender)
@@ -383,7 +356,7 @@ internal class RemoteFeeds(
                 onStall = {
                     post {
                         streams[sender.deviceKey to streamId]?.let {
-                            it.buffer.needKeyframe()
+                            endpoint.needKeyframe(it.deviceKey, it.streamId)
                             it.stats.stall()
                         }
                     }
@@ -415,6 +388,7 @@ internal class RemoteFeeds(
         }
         if (sender.soundOnly && audio == null) return
         streams[sender.deviceKey to streamId] = Received(sender.deviceKey, sender.deviceName, streamId, sender.feed, subscriptionId, decoder, audio, unpacker, profile())
+        endpoint.watch(sender.deviceKey, streamId, decoding = decoder != null)
         val fps = sender.fps.takeIf { it > 0 }?.coerceAtMost(Control.Subscribe.MAX_FPS) ?: DEFAULT_FPS
         val kbps = (pictureWidth.toLong() * pictureHeight * rows * fps * 7 / 100 / 1000 * profile().bitratePercent / 100).toInt().coerceIn(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS)
         endpoint.subscribe(sender.deviceKey, Control.Subscribe(streamId, sender.feed, pictureWidth, pictureHeight, kbps, audio = audio != null, fps = fps, alpha = unpacker != null))
@@ -423,6 +397,7 @@ internal class RemoteFeeds(
     private fun stopStream(subscriptionId: String) {
         val entry = streams.entries.firstOrNull { it.value.subscriptionId == subscriptionId } ?: return
         streams.remove(entry.key)
+        endpoint.unwatch(entry.value.deviceKey, entry.value.streamId)
         endpoint.unsubscribe(entry.value.deviceKey, entry.value.streamId)
         entry.value.decoder?.stop()
         entry.value.unpacker?.release()

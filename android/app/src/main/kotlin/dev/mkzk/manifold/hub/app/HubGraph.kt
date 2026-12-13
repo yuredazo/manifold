@@ -20,8 +20,8 @@ import dev.mkzk.manifold.hub.broker.Registry
 import dev.mkzk.manifold.hub.network.KeystoreSealer
 import dev.mkzk.manifold.hub.network.Network
 import dev.mkzk.manifold.hub.network.StreamPreference
+import dev.mkzk.manifold.hub.network.core.Core
 import dev.mkzk.manifold.hub.network.loadIdentityKeys
-import dev.mkzk.manifold.hub.network.protocol.DeviceBook
 import dev.mkzk.manifold.hub.network.protocol.Identity
 import dev.mkzk.manifold.hub.network.protocol.KeyPair
 import dev.mkzk.manifold.hub.screen.ScreenShare
@@ -60,7 +60,8 @@ internal class HubGraph(app: Application) {
         streamPreference = StreamPreference(settings.getString(PROFILE_KEY, null)) { settings.edit().putString(PROFILE_KEY, it).apply() }
         network = Network(
             Identity(identityKeys(net), name),
-            DeviceBook(net.getString(DEVICES_KEY, null)) { net.edit().putString(DEVICES_KEY, it).apply() },
+            net.getString(DEVICES_KEY, null),
+            { net.edit().putString(DEVICES_KEY, it).apply() },
             registry,
             multicast = { wifi?.let { holdMulticast(it) } },
             profile = { streamPreference.profile.value },
@@ -103,7 +104,13 @@ internal class HubGraph(app: Application) {
 
     // The Keystore cannot hold X25519 keys before Android 13, so it seals the key instead of generating it.
     private fun identityKeys(prefs: SharedPreferences): KeyPair =
-        loadIdentityKeys({ prefs.getString(PRIVATE_KEY, null) }, { prefs.edit().putString(PRIVATE_KEY, it).apply() }, KeystoreSealer())
+        loadIdentityKeys(
+            { prefs.getString(PRIVATE_KEY, null) },
+            { prefs.edit().putString(PRIVATE_KEY, it).apply() },
+            KeystoreSealer(),
+            Core::newPrivateKey,
+            Core::publicKeyOf,
+        )
 }
 
 internal val Context.hubGraph: HubGraph get() = (applicationContext as HubApp).graph

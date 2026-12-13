@@ -3,7 +3,6 @@ package dev.mkzk.manifold.hub.network
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
-import dev.mkzk.manifold.hub.network.protocol.Crypto
 import dev.mkzk.manifold.hub.network.protocol.KeyPair
 import dev.mkzk.manifold.hub.network.protocol.fromHex
 import dev.mkzk.manifold.hub.network.protocol.toHex
@@ -18,6 +17,7 @@ private const val TAG = "IdentityKeys"
 private const val SEALED_PREFIX = "sealed:"
 private const val IV_BYTES = 12
 private const val TAG_BITS = 128
+private const val KEY_BYTES = 32
 
 internal interface Sealer {
     fun seal(plain: ByteArray): ByteArray
@@ -57,20 +57,27 @@ internal class KeystoreSealer(private val alias: String = "manifold-identity") :
 }
 
 // A device that cannot seal keeps the key unsealed: a hub that forgets its identity on every start could never stay paired.
-internal fun loadIdentityKeys(read: () -> String?, write: (String) -> Unit, sealer: Sealer): KeyPair {
+internal fun loadIdentityKeys(
+    read: () -> String?,
+    write: (String) -> Unit,
+    sealer: Sealer,
+    newPrivateKey: () -> ByteArray,
+    publicKeyOf: (ByteArray) -> ByteArray,
+): KeyPair {
     val stored = read()
-    val legacy = stored?.takeIf { !it.startsWith(SEALED_PREFIX) }?.fromHex()?.takeIf { it.size == Crypto.KEY_LENGTH }
+    val legacy = stored?.takeIf { !it.startsWith(SEALED_PREFIX) }?.fromHex()?.takeIf { it.size == KEY_BYTES }
     if (legacy != null) {
-        val keys = Crypto.keyPairFrom(legacy)
+        val keys = KeyPair(legacy, publicKeyOf(legacy))
         write(sealOrPlain(keys, sealer))
         return keys
     }
     stored?.takeIf { it.startsWith(SEALED_PREFIX) }?.removePrefix(SEALED_PREFIX)?.fromHex()
         ?.let { sealer.open(it) }
-        ?.takeIf { it.size == Crypto.KEY_LENGTH }
-        ?.let { return Crypto.keyPairFrom(it) }
+        ?.takeIf { it.size == KEY_BYTES }
+        ?.let { return KeyPair(it, publicKeyOf(it)) }
     if (stored != null) Log.w(TAG, "the stored identity could not be read, so this device gets a new one and has to be paired again")
-    return Crypto.generateKeyPair().also { write(sealOrPlain(it, sealer)) }
+    val private = newPrivateKey()
+    return KeyPair(private, publicKeyOf(private)).also { write(sealOrPlain(it, sealer)) }
 }
 
 private fun sealOrPlain(keys: KeyPair, sealer: Sealer): String = try {

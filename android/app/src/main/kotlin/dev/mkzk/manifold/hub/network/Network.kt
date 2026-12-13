@@ -6,11 +6,12 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import dev.mkzk.manifold.hub.broker.Registry
+import dev.mkzk.manifold.hub.network.core.NativeEndpoint
+import dev.mkzk.manifold.hub.network.core.ReceivedFrame
+import dev.mkzk.manifold.hub.network.core.StreamCounts
 import dev.mkzk.manifold.hub.network.protocol.Address
 import dev.mkzk.manifold.hub.network.protocol.Control
 import dev.mkzk.manifold.hub.network.protocol.Device
-import dev.mkzk.manifold.hub.network.protocol.DeviceBook
-import dev.mkzk.manifold.hub.network.protocol.Endpoint
 import dev.mkzk.manifold.hub.network.protocol.FeedInfo
 import dev.mkzk.manifold.hub.network.protocol.Identity
 import dev.mkzk.manifold.hub.network.stream.StreamProfile
@@ -53,10 +54,11 @@ private const val POLL_MS = 4L
 // Whatever the kernel holds is a delay the sender cannot see or drop, so a send waits early and the queue in front of it decides.
 private const val SEND_BUFFER_BYTES = 64 * 1024
 
-// The network thread is the only one that touches the DeviceBook and the Endpoint.
+// The network thread is the only one that touches the endpoint, which also keeps the paired devices.
 internal class Network(
     val identity: Identity,
-    private val book: DeviceBook,
+    storedDevices: String?,
+    saveDevices: (String) -> Unit,
     private val registry: Registry,
     multicast: () -> Closeable? = { null },
     private val profile: () -> StreamProfile = { StreamProfile.Balanced },
@@ -68,7 +70,7 @@ internal class Network(
     private val scope = CoroutineScope(SupervisorJob() + handler.asCoroutineDispatcher())
     private val resolver = Executors.newSingleThreadExecutor()
     private val discovery = Discovery(identity, multicast)
-    private val publisher: NetworkPublisher by lazy { NetworkPublisher(endpoint, book, registry, ::onNetworkThread) }
+    private val publisher: NetworkPublisher by lazy { NetworkPublisher(endpoint, registry, ::onNetworkThread) }
     private val remote: RemoteFeeds by lazy {
         RemoteFeeds(
             endpoint,
@@ -94,14 +96,6 @@ internal class Network(
     private val clipboardFlow = MutableSharedFlow<CopiedText>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val clipboard: SharedFlow<CopiedText> = clipboardFlow
     val state: StateFlow<NetworkState> = flow
-    val devices: StateFlow<List<Device>> = book.devices
-
-    // Devices that are open for pairing on this network, without the ones already paired.
-    val nearby: StateFlow<List<NearbyDevice>> = combine(discovery.nearby, book.devices) { found, paired ->
-        val known = paired.mapTo(HashSet()) { it.fingerprint.take(16) }
-        found.filter { it.id !in known }
-    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
-
     fun listenForNearby() = discovery.listen()
 
     fun stopListeningForNearby() = discovery.stop()
@@ -115,7 +109,7 @@ internal class Network(
 
     private val sender = PacketSender(::deliver)
 
-    private val endpoint: Endpoint = Endpoint(identity, book, SystemClock::elapsedRealtime, sender::sendControl, object : Endpoint.Listener {
+    private val endpoint: NativeEndpoint = NativeEndpoint(identity, storedDevices, SystemClock::elapsedRealtime, sender::sendControl, object : NativeEndpoint.Listener {
         override fun onPairingCode(address: Address, remoteName: String, code: String) {
             flow.update { it.copy(pairing = PairingUi.Code(remoteName, code)) }
         }
@@ -130,13 +124,13 @@ internal class Network(
 
         override fun onLinkUp(device: Device, address: Address) {
             flow.update { it.copy(online = it.online + device.publicKey) }
-            book.update(device.publicKey) { it.reachedAt(address.toString()) }
+            endpoint.reachedAt(device.publicKey, address.toString())
             endpoint.sendAddresses(device.publicKey, localAddresses().mapNotNull { Address.parse(it, LISTEN_PORT) })
             offerFeeds(device)
         }
 
         override fun onAddresses(device: Device, addresses: List<Address>) {
-            book.update(device.publicKey) { it.alsoAt(addresses.map(Address::toString)) }
+            endpoint.alsoAt(device.publicKey, addresses.map(Address::toString))
         }
 
         override fun onLinkDown(device: Device) {
@@ -173,8 +167,8 @@ internal class Network(
             remote.onPointerCaptured(device, streamId, captured)
         }
 
-        override fun onClipboard(device: Device, part: Control.Clipboard) {
-            remote.onClipboard(device, part)
+        override fun onCopied(device: Device, streamId: Int, text: String) {
+            remote.onCopied(device, streamId, text)
         }
 
         override fun onRumble(device: Device, rumble: Control.Rumble) {
@@ -185,8 +179,8 @@ internal class Network(
             publisher.onStreamReport(device, report)
         }
 
-        override fun onNack(device: Device, nack: Control.Nack) {
-            publisher.onNack(device, nack)
+        override fun onBitrate(device: Device, streamId: Int, kbps: Int) {
+            publisher.onBitrate(device, streamId, kbps)
         }
 
         override fun onSenderStats(device: Device, stats: Control.SenderStats) {
@@ -197,10 +191,18 @@ internal class Network(
             remote.onAudio(device, streamId, timestamp, frame)
         }
 
-        override fun onVideo(device: Device, streamId: Int, fragment: ByteArray) {
-            remote.onVideo(device, streamId, fragment)
+        override fun onReceived(device: Device, streamId: Int, counts: StreamCounts, frames: List<ReceivedFrame>) {
+            remote.onReceived(device, streamId, counts, frames)
         }
-    }, log = { Log.i(TAG, it) }, transmitMedia = sender::sendMedia)
+    }, save = saveDevices, log = { Log.i(TAG, it) }, transmitMedia = sender::sendMedia)
+
+    val devices: StateFlow<List<Device>> = endpoint.devices
+
+    // Devices that are open for pairing on this network, without the ones already paired.
+    val nearby: StateFlow<List<NearbyDevice>> = combine(discovery.nearby, endpoint.devices) { found, paired ->
+        val known = paired.mapTo(HashSet()) { it.fingerprint.take(16) }
+        found.filter { it.id !in known }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val tick = object : Runnable {
         override fun run() {
@@ -233,12 +235,12 @@ internal class Network(
 
     init {
         val feeds = registry.state.map { it.senders }.distinctUntilChanged()
-        val choices = book.devices.map { list -> list.map { Triple(it.publicKey, it.send, it.receive) } }.distinctUntilChanged()
+        val choices = endpoint.devices.map { list -> list.map { Triple(it.publicKey, it.send, it.receive) } }.distinctUntilChanged()
         scope.launch {
             combine(feeds, choices) { _, _ -> }.collect {
                 offerToAll()
                 publisher.enforce()
-                book.devices.value.forEach { syncRemote(it.publicKey) }
+                endpoint.devices.value.forEach { syncRemote(it.publicKey) }
             }
         }
     }
@@ -269,7 +271,7 @@ internal class Network(
             val open = socket ?: return@post
             publisher.stopAll()
             remote.stopAll()
-            book.devices.value.forEach { endpoint.disconnect(it.publicKey) }
+            endpoint.devices.value.forEach { endpoint.disconnect(it.publicKey) }
             open.close()
             socket = null
             handler.removeCallbacks(tick)
@@ -281,7 +283,7 @@ internal class Network(
         start()
         handler.post {
             endpoint.openPairing()
-            flow.update { it.copy(pairingOpenUntil = SystemClock.elapsedRealtime() + Endpoint.PAIRING_WINDOW_MS) }
+            flow.update { it.copy(pairingOpenUntil = SystemClock.elapsedRealtime() + NativeEndpoint.PAIRING_WINDOW_MS) }
         }
     }
 
@@ -352,11 +354,11 @@ internal class Network(
     }
 
     fun setReceive(publicKey: String, on: Boolean) {
-        handler.post { book.update(publicKey) { it.copy(receive = on) } }
+        handler.post { endpoint.setReceive(publicKey, on) }
     }
 
     fun setSend(publicKey: String, on: Boolean) {
-        handler.post { book.update(publicKey) { it.copy(send = on) } }
+        handler.post { endpoint.setSend(publicKey, on) }
     }
 
     fun unpair(publicKey: String) {
@@ -372,7 +374,7 @@ internal class Network(
     }
 
     private fun connectKnownDevices() {
-        for (device in book.devices.value) {
+        for (device in endpoint.devices.value) {
             val addresses = device.addresses.mapNotNull { Address.parse(it, LISTEN_PORT) }
             if (addresses.isEmpty() || endpoint.isLinked(device.publicKey) || endpoint.isDialing(device.publicKey)) continue
             endpoint.connect(device, addresses)
@@ -380,7 +382,7 @@ internal class Network(
     }
 
     private fun syncRemote(publicKey: String) {
-        val device = book.find(publicKey)
+        val device = endpoint.find(publicKey)
         val feeds = flow.value.remoteFeeds[publicKey]
         if (device != null && device.receive && feeds != null && publicKey in flow.value.online) {
             remote.update(device, feeds)
@@ -394,11 +396,11 @@ internal class Network(
     }
 
     private fun offerToAll() {
-        book.devices.value.forEach(::offerFeeds)
+        endpoint.devices.value.forEach(::offerFeeds)
     }
 
     private fun offerFeeds(device: Device) {
-        val current = book.find(device.publicKey) ?: return
+        val current = endpoint.find(device.publicKey) ?: return
         val feeds = if (current.send) {
             registry.state.value.senders
                 .filter { !it.packageName.startsWith(REMOTE_PREFIX) }

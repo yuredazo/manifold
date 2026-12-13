@@ -24,7 +24,7 @@ class StreamStatsTest {
     fun aWindowReportsRatesAndStartsOver() {
         val stats = ReceiveStats(windowStart = 0)
         repeat(30) {
-            stats.fragment(8_000)
+            stats.fragments(1, 8_000)
             stats.frame(arrivedAt = it * 33 * millisecond, timestamp = it * 2970, assemblyNs = 3 * millisecond)
             stats.decoded(8 * millisecond)
             stats.playout(12 * millisecond)

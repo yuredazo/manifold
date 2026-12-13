@@ -6,6 +6,7 @@ use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jboolean, jbyteArray, jdouble, jint, jlong, jstring};
 use json::{Parsed, address, device, device_from, field, flag, number, text};
 use manifold_protocol::beacon::{self, Beacon};
+use manifold_protocol::clipboard::{self, Assembler};
 use manifold_protocol::control::Control;
 use manifold_protocol::crypto::KeyPair;
 use manifold_protocol::devices::{DeviceBook, Identity};
@@ -30,6 +31,7 @@ struct Bridge {
     saved: Arc<Mutex<Option<String>>>,
     sending: HashMap<Stream, Sending>,
     receiving: HashMap<Stream, Receiving>,
+    copies: HashMap<Stream, Assembler>,
 }
 
 impl Bridge {
@@ -61,6 +63,12 @@ impl Bridge {
                         events.push(json!({ "event": "bitrate", "publicKey": device.public_key, "streamId": stream_id, "kbps": kbps }));
                     }
                     events.extend(json::event(&event));
+                }
+                Event::Clipboard { device, stream_id, seq, part, count, data } => {
+                    let assembler = self.copies.entry((device.public_key.clone(), *stream_id)).or_default();
+                    if let Some(text) = assembler.add(*seq, *part, *count, data.clone()) {
+                        events.push(json!({ "event": "copied", "publicKey": device.public_key, "streamId": stream_id, "text": text }));
+                    }
                 }
                 other => events.extend(json::event(other)),
             }
@@ -147,6 +155,13 @@ impl Bridge {
             "disconnect" => endpoint.disconnect(&key()?),
             "unpair" => endpoint.unpair(&key()?),
             "send" => endpoint.send_to(&key()?, &json::control_from(field(command, "control")?)?),
+            // Text over the limit is not sent at all, rather than cut.
+            "copy" => {
+                let (to, stream_id, seq) = (key()?, number(command, "streamId")? as u16, number(command, "seq")? as u32);
+                for part in clipboard::parts(stream_id, seq, &text(command, "text")?).unwrap_or_default() {
+                    endpoint.send_to(&to, &part);
+                }
+            }
             "put" => endpoint.book_mut().put(device_from(field(command, "device")?)?),
             // Android knows only some of a device's switches, so it changes the ones it names and leaves the rest as they are.
             "patch" => {
@@ -240,7 +255,7 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_create<'l>(
         let clock = Arc::new(AtomicI64::new(now));
         let reading = clock.clone();
         let endpoint = Endpoint::new(Identity { keys: KeyPair::from_private(private), name }, book, move || reading.load(Ordering::Relaxed), wall_clock);
-        Ok(Box::into_raw(Box::new(Bridge { endpoint, now: clock, now_ns: 0, saved, sending: HashMap::new(), receiving: HashMap::new() })) as jlong)
+        Ok(Box::into_raw(Box::new(Bridge { endpoint, now: clock, now_ns: 0, saved, sending: HashMap::new(), receiving: HashMap::new(), copies: HashMap::new() })) as jlong)
     })
 }
 
@@ -379,7 +394,9 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_watch<'l>(
 pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_unwatch<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, public_key: JString<'l>, stream_id: jint) {
     guarded(&mut env, (), |env| {
         let key = string(env, &public_key)?;
-        bridge(handle).receiving.remove(&(key, stream_id as u16));
+        let bridge = bridge(handle);
+        bridge.receiving.remove(&(key.clone(), stream_id as u16));
+        bridge.copies.remove(&(key, stream_id as u16));
         Ok(())
     })
 }

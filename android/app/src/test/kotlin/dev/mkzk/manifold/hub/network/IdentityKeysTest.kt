@@ -1,12 +1,12 @@
 package dev.mkzk.manifold.hub.network
 
-import dev.mkzk.manifold.hub.network.protocol.Crypto
 import dev.mkzk.manifold.hub.network.protocol.toHex
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class IdentityKeysTest {
     private class XorSealer(private val mask: Int = 0x5A) : Sealer {
@@ -17,7 +17,7 @@ class IdentityKeysTest {
     }
 
     private class Slot(var value: String? = null) {
-        fun load(sealer: Sealer) = loadIdentityKeys({ value }, { value = it }, sealer)
+        fun load(sealer: Sealer) = loadIdentityKeys({ value }, { value = it }, sealer, { Random.nextBytes(32) }, { it.reversedArray() })
     }
 
     @Test
@@ -32,14 +32,15 @@ class IdentityKeysTest {
 
     @Test
     fun aKeyWrittenUnsealedByAnEarlierVersionIsSealedAndKept() {
-        val old = Crypto.generateKeyPair()
-        val slot = Slot(old.private.toHex())
+        val old = Random.nextBytes(32)
+        val slot = Slot(old.toHex())
 
         val keys = slot.load(XorSealer())
 
-        assertArrayEquals(old.private, keys.private)
+        assertArrayEquals(old, keys.private)
+        assertArrayEquals(old.reversedArray(), keys.public)
         assertTrue(slot.value!!.startsWith("sealed:"))
-        assertFalse(slot.value!!.contains(old.private.toHex()))
+        assertFalse(slot.value!!.contains(old.toHex()))
     }
 
     @Test

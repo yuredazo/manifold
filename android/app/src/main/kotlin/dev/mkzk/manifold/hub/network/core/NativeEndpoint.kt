@@ -1,6 +1,7 @@
 package dev.mkzk.manifold.hub.network.core
 
 import dev.mkzk.manifold.hub.network.protocol.Address
+import dev.mkzk.manifold.hub.network.protocol.Beacon
 import dev.mkzk.manifold.hub.network.protocol.Control
 import dev.mkzk.manifold.hub.network.protocol.Device
 import dev.mkzk.manifold.hub.network.protocol.FeedInfo
@@ -62,7 +63,7 @@ internal class NativeEndpoint(
 
         fun onRumble(device: Device, rumble: Control.Rumble) {}
 
-        fun onClipboard(device: Device, part: Control.Clipboard) {}
+        fun onCopied(device: Device, streamId: Int, text: String) {}
 
         fun onStreamReport(device: Device, report: Control.StreamReport) {}
 
@@ -134,7 +135,23 @@ internal class NativeEndpoint(
 
     fun sendInput(publicKey: String, input: Control.Input) = send(publicKey, input)
 
-    fun sendClipboard(publicKey: String, part: Control.Clipboard) = send(publicKey, part)
+    fun copy(publicKey: String, streamId: Int, seq: Int, text: String) = command("copy") {
+        put("publicKey", publicKey)
+        put("streamId", streamId)
+        put("seq", seq.toLong() and 0xFFFF_FFFFL)
+        put("text", text)
+    }
+
+    // The core cuts a text message at MAX_TEXT_BYTES, so longer typing goes as several, each with its own seq.
+    fun sendText(publicKey: String, streamId: Int, text: String, nextSeq: () -> Int) {
+        var rest = text.toByteArray(Charsets.UTF_8)
+        while (rest.isNotEmpty()) {
+            var end = minOf(rest.size, MAX_TEXT_BYTES)
+            while (end < rest.size && end > 0 && (rest[end].toInt() and 0xC0) == 0x80) end--
+            send(publicKey, Control.Text(streamId, nextSeq(), rest.copyOf(end).toString(Charsets.UTF_8)))
+            rest = rest.copyOfRange(end, rest.size)
+        }
+    }
 
     fun requestKeyframe(publicKey: String, streamId: Int) = send(publicKey, Control.KeyframeRequest(streamId))
 
@@ -239,6 +256,7 @@ internal class NativeEndpoint(
             "connectFailed" -> listener.onConnectFailed(device)
             "log" -> log(event.getString("text"))
             "bitrate" -> find(event.getString("publicKey"))?.let { listener.onBitrate(it, event.getInt("streamId"), event.getInt("kbps")) }
+            "copied" -> find(event.getString("publicKey"))?.let { listener.onCopied(it, event.getInt("streamId"), event.getString("text")) }
             "control" -> when (val control = controlOf(event.getJSONObject("control"))) {
                 is Control.FeedList -> listener.onFeeds(device, control.feeds)
                 is Control.Addresses -> listener.onAddresses(device, control.addresses)
@@ -248,7 +266,6 @@ internal class NativeEndpoint(
                 is Control.KeyframeRequest -> listener.onKeyframeRequest(device, control.streamId)
                 is Control.PointerCaptured -> listener.onPointerCaptured(device, control.streamId, control.captured)
                 is Control.Rumble -> listener.onRumble(device, control)
-                is Control.Clipboard -> listener.onClipboard(device, control)
                 is Control.StreamReport -> listener.onStreamReport(device, control)
                 is Control.SenderStats -> listener.onSenderStats(device, control)
                 else -> {}
@@ -262,6 +279,8 @@ internal class NativeEndpoint(
 
     companion object {
         const val PAIRING_WINDOW_MS = 120_000L
+
+        private const val MAX_TEXT_BYTES = 200
     }
 }
 
@@ -280,6 +299,11 @@ private fun addressOf(text: String) = requireNotNull(Address.parse(text, 0)) { "
 private fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject)
 
 private fun JSONArray.strings(): List<String> = List(length(), ::getString)
+
+internal fun beaconOf(text: String): Beacon {
+    val json = JSONObject(text)
+    return Beacon(json.getString("id"), json.getInt("port"), json.getString("name"))
+}
 
 internal fun devicesOf(list: JSONArray): List<Device> = list.objects().map(::deviceOf)
 

@@ -11,14 +11,10 @@ import dev.mkzk.manifold.hub.broker.Registry
 import dev.mkzk.manifold.hub.network.codec.AacEncoder
 import dev.mkzk.manifold.hub.network.codec.AlphaPacker
 import dev.mkzk.manifold.hub.network.codec.H264Encoder
+import dev.mkzk.manifold.hub.network.core.NativeEndpoint
 import dev.mkzk.manifold.hub.network.protocol.Control
 import dev.mkzk.manifold.hub.network.protocol.Device
-import dev.mkzk.manifold.hub.network.protocol.DeviceBook
-import dev.mkzk.manifold.hub.network.protocol.Endpoint
-import dev.mkzk.manifold.hub.network.protocol.Fragmenter
 import dev.mkzk.manifold.hub.network.protocol.Frame
-import dev.mkzk.manifold.hub.network.stream.RateControl
-import dev.mkzk.manifold.hub.network.stream.RetransmitStore
 import dev.mkzk.manifold.hub.network.stream.SendStats
 import java.util.Locale
 
@@ -39,8 +35,7 @@ private const val ENCODER_SHRINK = 0.8f
 private const val ENCODER_ALIGNMENT = 16
 
 internal class NetworkPublisher(
-    private val endpoint: Endpoint,
-    private val book: DeviceBook,
+    private val endpoint: NativeEndpoint,
     private val registry: Registry,
     private val post: (() -> Unit) -> Unit,
 ) {
@@ -50,9 +45,8 @@ internal class NetworkPublisher(
         val audio: AacEncoder?,
         val packer: AlphaPacker?,
         val stats: SendStats,
-        val rate: RateControl,
+        var kbps: Int,
     ) {
-        val store = RetransmitStore()
         var lastReport: Control.StreamReport? = null
         var lastKeyframe = Long.MIN_VALUE / 2
     }
@@ -61,7 +55,7 @@ internal class NetworkPublisher(
     private val ownUid = Process.myUid()
 
     fun onSubscribe(device: Device, request: Control.Subscribe) {
-        val current = book.find(device.publicKey) ?: return
+        val current = endpoint.find(device.publicKey) ?: return
         fun refuse(reason: Control.Refusal) = endpoint.refuseSubscribe(current.publicKey, request.streamId, reason)
         if (!current.send) return refuse(Control.Refusal.NOT_SHARED)
         val feed = registry.state.value.senders
@@ -77,14 +71,12 @@ internal class NetworkPublisher(
         var width = request.width.coerceIn(1, if (alpha) Control.Subscribe.MAX_ALPHA_WIDTH else MAX_SIZE)
         var height = request.height.coerceIn(1, if (alpha) Control.Subscribe.MAX_ALPHA_HEIGHT else MAX_SIZE)
         val stats = SendStats(System.nanoTime())
-        val rate = RateControl(MIN_BITRATE_KBPS, request.bitrateKbps.coerceIn(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS))
+        val maxKbps = request.bitrateKbps.coerceIn(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS)
         val onFrame = { frame: Frame ->
             val producedAt = System.nanoTime()
             post {
-                val stream = streams[key] ?: return@post
-                val fragments = Fragmenter.split(frame)
-                stream.store.remember(frame.id, fragments, producedAt)
-                endpoint.sendVideo(current.publicKey, request.streamId, fragments)
+                if (!streams.containsKey(key)) return@post
+                endpoint.sendFrame(current.publicKey, request.streamId, frame, producedAt)
                 stats.frame(frame.encoded.size, frame.captureLagMs)
                 stats.sent(System.nanoTime() - producedAt)
             }
@@ -101,7 +93,7 @@ internal class NetworkPublisher(
                     height = alignDown(wanted.second * scale)
                 }
                 try {
-                    opened = H264Encoder(width, height * rows, rate.kbps, request.fps, onFrame)
+                    opened = H264Encoder(width, height * rows, maxKbps, request.fps, onFrame)
                     break
                 } catch (e: RuntimeException) {
                     if (attempt == ENCODER_SIZE_ATTEMPTS) {
@@ -144,7 +136,8 @@ internal class NetworkPublisher(
             audioSink?.close()
             return refuse(Control.Refusal.FAILED)
         }
-        streams[key] = Served(link, encoder, audio, packer, stats, rate)
+        endpoint.startSending(current.publicKey, request.streamId, MIN_BITRATE_KBPS, maxKbps)
+        streams[key] = Served(link, encoder, audio, packer, stats, maxKbps)
     }
 
     private fun alignDown(size: Float): Int = maxOf(ENCODER_ALIGNMENT, size.toInt() / ENCODER_ALIGNMENT * ENCODER_ALIGNMENT)
@@ -172,23 +165,21 @@ internal class NetworkPublisher(
             Log.i(
                 STATS_TAG,
                 "send stream ${key.second} ${report.fps10 / 10f} fps ${report.bitrateKbps} kbps encode ${report.encodeMs10 / 10f} ms " +
-                    "send ${report.sendMs10 / 10f} ms rtt $rtt ms target ${stream.rate.kbps} kbps; peer: $peer",
+                    "send ${report.sendMs10 / 10f} ms rtt $rtt ms target ${stream.kbps} kbps; peer: $peer",
             )
             endpoint.sendSenderStats(key.first, report)
         }
     }
 
-    fun onNack(device: Device, nack: Control.Nack) {
-        val stream = streams[device.publicKey to nack.streamId] ?: return
-        val fragments = stream.store.fragments(nack.frameId, nack.indexes)
-        if (fragments.isNotEmpty()) endpoint.sendVideo(device.publicKey, nack.streamId, fragments)
+    fun onStreamReport(device: Device, report: Control.StreamReport) {
+        streams[device.publicKey to report.streamId]?.lastReport = report
     }
 
-    fun onStreamReport(device: Device, report: Control.StreamReport) {
-        val stream = streams[device.publicKey to report.streamId] ?: return
-        stream.lastReport = report
-        val kbps = stream.rate.onReport(report, System.nanoTime()) ?: return
-        Log.i(STATS_TAG, "stream ${report.streamId}: ${report.lostFrames} lost, ${report.resendRequests} resends asked of ${report.fragments}, bitrate now $kbps kbps")
+    fun onBitrate(device: Device, streamId: Int, kbps: Int) {
+        val stream = streams[device.publicKey to streamId] ?: return
+        stream.kbps = kbps
+        val report = stream.lastReport
+        Log.i(STATS_TAG, "stream $streamId: ${report?.lostFrames} lost, ${report?.resendRequests} resends asked of ${report?.fragments}, bitrate now $kbps kbps")
         stream.encoder?.setBitrate(kbps)
     }
 
@@ -206,7 +197,7 @@ internal class NetworkPublisher(
     }
 
     fun enforce() {
-        streams.keys.filter { book.find(it.first)?.send != true }.forEach(::stop)
+        streams.keys.filter { endpoint.find(it.first)?.send != true }.forEach(::stop)
     }
 
     fun stopAll() {
@@ -215,6 +206,7 @@ internal class NetworkPublisher(
 
     private fun stop(key: Pair<String, Int>) {
         val stream = streams.remove(key) ?: return
+        endpoint.stopSending(key.first, key.second)
         // The feed is told to stop drawing before the encoder goes away.
         registry.removeReceiver(stream.link.key, ownUid)
         stream.packer?.release()

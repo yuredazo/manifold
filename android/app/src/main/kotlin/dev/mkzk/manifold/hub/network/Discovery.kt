@@ -3,6 +3,8 @@ package dev.mkzk.manifold.hub.network
 import android.os.SystemClock
 import android.util.Log
 import dev.mkzk.manifold.hub.network.protocol.Beacon
+import dev.mkzk.manifold.hub.network.core.Core
+import dev.mkzk.manifold.hub.network.core.beaconOf
 import dev.mkzk.manifold.hub.network.protocol.BeaconCodec
 import dev.mkzk.manifold.hub.network.protocol.Identity
 import java.io.Closeable
@@ -86,7 +88,7 @@ internal class Discovery(private val identity: Identity, private val hold: () ->
 
     // One beacon out of each private network this device is on, so it leaves through the right interface.
     fun announce(listenPort: Int) {
-        val packet = BeaconCodec.encode(Beacon(ownId, listenPort, identity.name))
+        val packet = Core.encodeBeacon(ownId, listenPort, identity.name)
         for (local in privateAddresses()) {
             try {
                 DatagramSocket(InetSocketAddress(local, 0)).use { out ->
@@ -111,7 +113,7 @@ internal class Discovery(private val identity: Identity, private val hold: () ->
             } catch (_: IOException) {
                 break
             }
-            val beacon = BeaconCodec.decode(packet.data, packet.length)
+            val beacon = Core.decodeBeacon(packet.data.copyOf(packet.length))?.let(::beaconOf)
             val host = packet.address?.hostAddress
             if (beacon != null && host != null && beacon.id != ownId) {
                 synchronized(book) { book.hear(beacon, host, SystemClock.elapsedRealtime()) }
