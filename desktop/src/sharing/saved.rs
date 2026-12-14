@@ -1,4 +1,4 @@
-use super::{SHARE_FRAME_RATES, SharedWindow};
+use super::{SHARE_FRAME_RATES, SharedWindow, Sound};
 use crate::capture::ShareKind;
 use manifold_protocol::control::DEFAULT_FPS;
 use serde_json::{Map, Value, json};
@@ -6,35 +6,43 @@ use serde_json::{Map, Value, json};
 const MAX_SAVED_SHARES: usize = 32;
 const MAX_SAVED_TEXT: usize = 512;
 
+const KINDS: [(ShareKind, &str); 5] =
+    [(ShareKind::Window, "window"), (ShareKind::Display, "display"), (ShareKind::Camera, "camera"), (ShareKind::Spout, "spout"), (ShareKind::Lantern, "lantern")];
+
+fn kind_name(kind: ShareKind) -> &'static str {
+    KINDS.iter().find(|(known, _)| *known == kind).map_or("window", |(_, name)| name)
+}
+
 pub(super) fn encode_shares(shares: &[SharedWindow]) -> String {
     let list: Vec<Value> = shares
         .iter()
         .map(|window| {
             let mut entry = Map::new();
+            entry.insert("kind".into(), json!(kind_name(window.kind)));
             entry.insert("name".into(), json!(window.feed_name));
             entry.insert("title".into(), json!(window.title));
             entry.insert("process".into(), json!(window.process));
             entry.insert("class".into(), json!(window.window_class));
-            entry.insert("audio".into(), json!(window.with_audio));
-            entry.insert("display".into(), json!(window.kind == ShareKind::Display));
-            if window.kind == ShareKind::Camera {
-                entry.insert("camera".into(), json!(true));
-                entry.insert("device".into(), json!(window.device));
-            }
-            if matches!(window.kind, ShareKind::Spout | ShareKind::Lantern) {
-                entry.insert(if window.kind == ShareKind::Spout { "spout" } else { "lantern" }.into(), json!(true));
-                if !window.with_alpha {
-                    entry.insert("alpha".into(), json!(false));
+            match window.sound {
+                Sound::Off => {}
+                Sound::With => {
+                    entry.insert("sound".into(), json!("with"));
+                }
+                Sound::Only => {
+                    entry.insert("sound".into(), json!("only"));
                 }
             }
-            if window.sound_only {
-                entry.insert("soundOnly".into(), json!(true));
+            if window.kind == ShareKind::Camera {
+                entry.insert("device".into(), json!(window.device));
+            }
+            if matches!(window.kind, ShareKind::Spout | ShareKind::Lantern) && !window.with_alpha {
+                entry.insert("alpha".into(), json!(false));
             }
             if !window.show_cursor {
                 entry.insert("cursor".into(), json!(false));
             }
-            if window.kind == ShareKind::Window {
-                entry.insert("titleBar".into(), json!(!window.hide_frame));
+            if window.hide_frame {
+                entry.insert("titleBar".into(), json!(false));
             }
             if window.frame_rate != DEFAULT_FPS as i32 {
                 entry.insert("fps".into(), json!(window.frame_rate));
@@ -51,44 +59,35 @@ pub(super) fn decode_shares(text: Option<&str>) -> Vec<SharedWindow> {
     let mut shares: Vec<SharedWindow> = Vec::new();
     for entry in entries.iter().filter_map(Value::as_object).take(MAX_SAVED_SHARES) {
         let field = |key: &str| entry.get(key).and_then(Value::as_str).map(str::to_string);
+        let Some(kind) = field("kind").and_then(|name| KINDS.iter().find(|(_, known)| *known == name).map(|(kind, _)| *kind)) else { continue };
         let (Some(name), Some(title), Some(process), Some(window_class)) = (field("name"), field("title"), field("process"), field("class")) else {
             continue;
         };
-        if [&name, &title, &process, &window_class].iter().any(|value| value.len() > MAX_SAVED_TEXT) || name.is_empty() {
+        let device = field("device").unwrap_or_default();
+        if [&name, &title, &process, &window_class, &device].iter().any(|value| value.len() > MAX_SAVED_TEXT) || name.is_empty() {
             continue;
         }
         if shares.iter().any(|share| share.feed_name == name) {
             continue;
         }
         let flag = |key: &str| entry.get(key).and_then(Value::as_bool);
-        let device = field("device");
-        if device.as_ref().is_some_and(|device| device.len() > MAX_SAVED_TEXT) {
-            continue;
-        }
-        let camera = flag("camera") == Some(true);
-        let spout = !camera && flag("spout") == Some(true);
-        let lantern = !camera && !spout && flag("lantern") == Some(true);
-        let gpu = spout || lantern;
-        let sound_only = flag("soundOnly") == Some(true) && !camera && !gpu;
-        let kind = if camera {
-            ShareKind::Camera
-        } else if spout {
-            ShareKind::Spout
-        } else if lantern {
-            ShareKind::Lantern
-        } else if flag("display") == Some(true) {
-            ShareKind::Display
-        } else {
-            ShareKind::Window
+        let gpu = matches!(kind, ShareKind::Spout | ShareKind::Lantern);
+        let sound = match field("sound").as_deref() {
+            _ if gpu || kind == ShareKind::Camera => Sound::Off,
+            Some("with") => Sound::With,
+            Some("only") => Sound::Only,
+            _ => Sound::Off,
         };
         let fps = entry.get("fps").and_then(Value::as_i64).map(|fps| fps as i32).filter(|fps| SHARE_FRAME_RATES.contains(fps));
-        let mut window = SharedWindow::new(name, title, process, window_class, (flag("audio") == Some(true) || sound_only) && !camera && !gpu, kind);
-        window.sound_only = sound_only;
+        let mut window = SharedWindow::new(name, title, process, window_class, kind);
+        window.sound = sound;
         window.show_cursor = flag("cursor") != Some(false);
         window.hide_frame = kind == ShareKind::Window && flag("titleBar") == Some(false);
         window.with_alpha = gpu && flag("alpha") != Some(false);
-        window.frame_rate = if !camera && !sound_only { fps.unwrap_or(DEFAULT_FPS as i32) } else { DEFAULT_FPS as i32 };
-        window.device = device.unwrap_or_default();
+        window.frame_rate = if kind != ShareKind::Camera && sound.picture() { fps.unwrap_or(DEFAULT_FPS as i32) } else { DEFAULT_FPS as i32 };
+        if kind == ShareKind::Camera {
+            window.device = device;
+        }
         shares.push(window);
     }
     shares
@@ -99,24 +98,60 @@ mod tests {
     use super::{decode_shares, encode_shares};
     use crate::capture::ShareKind;
     use crate::sharing::tests::lantern_share;
+    use crate::sharing::{SharedWindow, Sound};
+    use manifold_protocol::control::DEFAULT_FPS;
+
+    fn round_trip(window: SharedWindow) -> SharedWindow {
+        let mut loaded = decode_shares(Some(&encode_shares(&[window])));
+        assert_eq!(loaded.len(), 1);
+        loaded.remove(0)
+    }
+
+    #[test]
+    fn every_kind_comes_back_as_itself() {
+        for kind in [ShareKind::Window, ShareKind::Display, ShareKind::Camera, ShareKind::Spout, ShareKind::Lantern] {
+            let loaded = round_trip(SharedWindow::new("Feed".into(), "Title".into(), "app.exe".into(), "Class".into(), kind));
+            assert_eq!(loaded.kind, kind);
+            assert_eq!((loaded.feed_name.as_str(), loaded.title.as_str(), loaded.process.as_str()), ("Feed", "Title", "app.exe"));
+        }
+    }
+
+    #[test]
+    fn a_window_keeps_its_sound_and_choices() {
+        for sound in [Sound::Off, Sound::With, Sound::Only] {
+            let mut window = SharedWindow::new("Game".into(), "Game".into(), "game.exe".into(), "Game".into(), ShareKind::Window);
+            window.sound = sound;
+            window.show_cursor = false;
+            window.hide_frame = true;
+            window.frame_rate = 60;
+            let loaded = round_trip(window);
+            assert_eq!(loaded.sound, sound);
+            assert!(!loaded.show_cursor && loaded.hide_frame);
+            assert_eq!(loaded.frame_rate, if sound.picture() { 60 } else { DEFAULT_FPS as i32 });
+        }
+    }
 
     #[test]
     fn a_lantern_share_comes_back_as_lantern_with_its_transparency() {
         for alpha in [true, false] {
-            let loaded = decode_shares(Some(&encode_shares(&[lantern_share(alpha)])));
-            assert_eq!(loaded.len(), 1);
-            assert_eq!(loaded[0].kind, ShareKind::Lantern);
-            assert_eq!(loaded[0].title, "Amayadori");
-            assert_eq!(loaded[0].with_alpha, alpha);
-            assert!(!loaded[0].with_audio);
+            let loaded = round_trip(lantern_share(alpha));
+            assert_eq!(loaded.kind, ShareKind::Lantern);
+            assert_eq!(loaded.title, "Amayadori");
+            assert_eq!(loaded.with_alpha, alpha);
         }
     }
 
     #[test]
     fn a_saved_lantern_share_never_asks_for_sound() {
-        let text = r#"[{"name":"Model","title":"Amayadori","process":"","class":"","audio":true,"soundOnly":true,"lantern":true}]"#;
+        let text = r#"[{"kind":"lantern","name":"Model","title":"Amayadori","process":"","class":"","sound":"only"}]"#;
         let loaded = decode_shares(Some(text));
         assert_eq!(loaded[0].kind, ShareKind::Lantern);
-        assert!(!loaded[0].with_audio && !loaded[0].sound_only);
+        assert_eq!(loaded[0].sound, Sound::Off);
+    }
+
+    #[test]
+    fn shares_saved_before_the_kind_field_are_forgotten() {
+        let text = r#"[{"name":"Game","title":"Game","process":"game.exe","class":"Game","audio":true,"display":false}]"#;
+        assert!(decode_shares(Some(text)).is_empty());
     }
 }

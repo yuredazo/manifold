@@ -231,10 +231,10 @@ fn share_detail(window: &crate::sharing::SharedWindow) -> String {
         ShareKind::Window if window.process.is_empty() => vec![],
         ShareKind::Window => vec![window.process.clone()],
     };
-    if window.sound_only {
+    if !window.sound.picture() {
         parts.push("sound only".into());
     } else {
-        if window.with_audio {
+        if window.sound.heard() {
             parts.push("sound".into());
         }
         parts.push(format!("{} fps", window.frame_rate));

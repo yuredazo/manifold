@@ -6,7 +6,7 @@ use super::widgets::{self, Row, line};
 use super::{Body, Message, icons, motion, theme};
 use crate::capture::{ShareKind, Shareable};
 use crate::hub::Snapshot;
-use crate::sharing::{SHARE_FRAME_RATES, ShareOptions};
+use crate::sharing::{SHARE_FRAME_RATES, ShareOptions, Sound};
 use manifold_protocol::control::DEFAULT_FPS;
 
 
@@ -76,8 +76,11 @@ impl Choices {
     pub fn options(&self, kind: ShareKind) -> ShareOptions {
         let kind = Some(kind);
         ShareOptions {
-            audio: self.applies(Choice::Picture, kind) && self.shown(Choice::Sound, kind),
-            sound_only: !self.shown(Choice::Picture, kind),
+            sound: match (self.shown(Choice::Picture, kind), self.applies(Choice::Picture, kind) && self.shown(Choice::Sound, kind)) {
+                (false, _) => Sound::Only,
+                (true, true) => Sound::With,
+                (true, false) => Sound::Off,
+            },
             show_cursor: self.shown(Choice::Pointer, kind),
             hide_frame: self.shown(Choice::HideFrame, kind),
             alpha: self.shown(Choice::Transparency, kind),

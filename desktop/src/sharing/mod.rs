@@ -40,6 +40,23 @@ impl Watcher {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sound {
+    Off,
+    With,
+    Only,
+}
+
+impl Sound {
+    pub fn heard(self) -> bool {
+        self != Sound::Off
+    }
+
+    pub fn picture(self) -> bool {
+        self != Sound::Only
+    }
+}
+
 pub struct SharedWindow {
     // What devices subscribe by. It is fixed when the window is shared, however the window's title changes after that.
     pub feed_name: String,
@@ -49,9 +66,8 @@ pub struct SharedWindow {
     title: String,
     pub process: String,
     window_class: String,
-    pub with_audio: bool,
     pub kind: ShareKind,
-    pub sound_only: bool,
+    pub sound: Sound,
     pub show_cursor: bool,
     // Crops a window to its client area. Shares saved before the option existed keep their frame.
     pub hide_frame: bool,
@@ -91,7 +107,7 @@ impl SharedWindow {
         Target { kind: self.kind, handle: self.handle, client_only: self.hide_frame, stream_width: self.stream_width, stream_height: self.stream_height }
     }
 
-    fn new(feed_name: String, title: String, process: String, window_class: String, with_audio: bool, kind: ShareKind) -> Self {
+    fn new(feed_name: String, title: String, process: String, window_class: String, kind: ShareKind) -> Self {
         Self {
             feed_name,
             shown_title: String::new(),
@@ -99,9 +115,8 @@ impl SharedWindow {
             title,
             process,
             window_class,
-            with_audio,
             kind,
-            sound_only: false,
+            sound: Sound::Off,
             show_cursor: true,
             hide_frame: false,
             with_alpha: false,
@@ -175,8 +190,7 @@ fn find_share<'a>(share: &SharedWindow, open: &[&'a Shareable]) -> Option<&'a Sh
 
 
 pub struct ShareOptions {
-    pub audio: bool,
-    pub sound_only: bool,
+    pub sound: Sound,
     pub show_cursor: bool,
     pub hide_frame: bool,
     pub alpha: bool,
@@ -234,7 +248,7 @@ impl Sharing {
     }
 
     fn controllable(window: &SharedWindow, device: &Device) -> bool {
-        device.control && Self::allowed(window, device) && matches!(window.kind, ShareKind::Window | ShareKind::Display) && !window.sound_only
+        device.control && Self::allowed(window, device) && matches!(window.kind, ShareKind::Window | ShareKind::Display) && window.sound.picture()
     }
 
     pub fn feeds_for(&self, device: &Device) -> Vec<FeedInfo> {
@@ -242,7 +256,7 @@ impl Sharing {
             .iter()
             .filter(|window| !self.paused && window.present() && Self::allowed(window, device))
             .map(|window| {
-                if window.sound_only {
+                if !window.sound.picture() {
                     FeedInfo { name: window.feed_name.clone(), has_audio: true, sound_only: true, title: window.shown_title.clone(), ..Default::default() }
                 } else {
                     FeedInfo {
@@ -250,7 +264,7 @@ impl Sharing {
                         width: window.width.clamp(0, u16::MAX as i32) as u16,
                         height: window.height.clamp(0, u16::MAX as i32) as u16,
                         fps: window.frame_rate as u8,
-                        has_audio: window.with_audio,
+                        has_audio: window.sound.heard(),
                         has_alpha: window.with_alpha,
                         controllable: Self::controllable(window, device),
                         clipboard: Self::controllable(window, device) && device.clipboard,
@@ -381,7 +395,7 @@ impl Sharing {
 
     // A browser changes its title with every page, so devices are told the new one while the feed keeps its name.
     fn retitle(window: &mut SharedWindow, entry: &Shareable) -> bool {
-        let title = feed_label_for(entry, window.sound_only);
+        let title = feed_label_for(entry, !window.sound.picture());
         if title == window.seen_title {
             return false;
         }
@@ -409,30 +423,23 @@ impl Sharing {
         if self.by_handle(window.handle).is_some() {
             return;
         }
-        let sound_alone = options.sound_only && !window.picture_only();
-        let base = feed_label_for(window, sound_alone);
+        let sound = if window.picture_only() { Sound::Off } else { options.sound };
+        let base = feed_label_for(window, !sound.picture());
         let mut name = base.clone();
         let mut copy = 2;
         while self.named(&name).is_some() {
             name = format!("{base} ({copy})");
             copy += 1;
         }
-        let mut entry = SharedWindow::new(
-            name,
-            window.title.clone(),
-            window.process.clone(),
-            window.window_class.clone(),
-            (options.audio || sound_alone) && !window.picture_only(),
-            window.kind,
-        );
+        let mut entry = SharedWindow::new(name, window.title.clone(), window.process.clone(), window.window_class.clone(), window.kind);
         entry.handle = window.handle;
         entry.width = window.width;
         entry.height = window.height;
-        entry.sound_only = sound_alone;
+        entry.sound = sound;
         entry.show_cursor = options.show_cursor;
         entry.hide_frame = window.kind == ShareKind::Window && options.hide_frame;
         entry.with_alpha = matches!(window.kind, ShareKind::Spout | ShareKind::Lantern) && options.alpha;
-        entry.frame_rate = if window.kind == ShareKind::Camera || sound_alone { DEFAULT_FPS as i32 } else { options.frame_rate };
+        entry.frame_rate = if window.kind == ShareKind::Camera || !sound.picture() { DEFAULT_FPS as i32 } else { options.frame_rate };
         entry.device = window.device.clone();
         entry.seen_title = base;
         self.shared.push(entry);
@@ -484,7 +491,7 @@ impl Sharing {
         window.watchers.push(Watcher {
             device_key: device_key.to_string(),
             stream_id: request.stream_id,
-            wants_sound: request.audio && window.with_audio,
+            wants_sound: request.audio && window.sound.heard(),
             rate: RateControl::new(FLOOR_BITRATE_KBPS, max_kbps),
         });
         if window.capturing {
@@ -507,8 +514,8 @@ impl Sharing {
             width: window.stream_width,
             height: window.stream_height,
             bitrate_kbps: max_kbps as i32,
-            audio: window.with_audio,
-            picture: !window.sound_only,
+            audio: window.sound.heard(),
+            picture: window.sound.picture(),
             cursor: window.show_cursor,
             client_only: window.hide_frame,
             alpha,
@@ -684,7 +691,7 @@ mod tests {
     use super::*;
 
     pub(super) fn lantern_share(alpha: bool) -> SharedWindow {
-        let mut share = SharedWindow::new("Model".into(), "Amayadori".into(), String::new(), String::new(), false, ShareKind::Lantern);
+        let mut share = SharedWindow::new("Model".into(), "Amayadori".into(), String::new(), String::new(), ShareKind::Lantern);
         share.with_alpha = alpha;
         share
     }
