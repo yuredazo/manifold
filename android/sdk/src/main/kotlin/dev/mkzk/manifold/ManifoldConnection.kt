@@ -29,6 +29,7 @@ internal class ManifoldConnection(context: Context, private val listener: Listen
     interface Listener {
         fun onHubReady(hub: IManifoldHub)
         fun onHubLost()
+        fun onHubIncompatible(hubIsNewer: Boolean)
     }
 
     private val appContext = context.applicationContext
@@ -121,6 +122,7 @@ internal class ManifoldConnection(context: Context, private val listener: Listen
         }
         if (version != Manifold.PROTOCOL_VERSION) {
             Log.e(TAG, "hub speaks protocol $version, this app speaks ${Manifold.PROTOCOL_VERSION}")
+            listener.onHubIncompatible(version > Manifold.PROTOCOL_VERSION)
             return
         }
         worker.removeCallbacks(retry)

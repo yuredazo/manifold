@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import dev.mkzk.manifold.ManifoldSender
+import dev.mkzk.manifold.Sound
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
@@ -48,7 +49,7 @@ class SenderService : Service() {
             return START_NOT_STICKY
         }
         senders.getOrPut(name) {
-            ManifoldSender(this, ManifoldSender.Config(name, width = 320, height = 240, fps = 30, hasAudio = true, hasAlpha = transparent), listener)
+            ManifoldSender(this, ManifoldSender.Config(name, width = 320, height = 240, fps = 30, sound = Sound.WITH_PICTURE, hasAlpha = transparent), listener)
                 .also { it.start() }
         }
         return START_REDELIVER_INTENT
@@ -77,7 +78,7 @@ class SenderService : Service() {
         private fun drawFrames() {
             val transparent = SenderService.transparent
             val colors = intArrayOf(Color.RED, Color.GREEN, Color.BLUE)
-            val surface = subscription.surface
+            val surface = subscription.surface ?: return
             var frames = 0
             val startedAt = SystemClock.elapsedRealtime()
             try {

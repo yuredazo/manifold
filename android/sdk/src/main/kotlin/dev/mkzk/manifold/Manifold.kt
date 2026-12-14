@@ -1,7 +1,7 @@
 package dev.mkzk.manifold
 
 public object Manifold {
-    public const val PROTOCOL_VERSION: Int = 1
+    public const val PROTOCOL_VERSION: Int = 2
     public const val HUB_PACKAGE: String = "dev.mkzk.manifold"
     public const val ACTION_BIND: String = "dev.mkzk.manifold.BIND"
 
@@ -22,5 +22,18 @@ public object Manifold {
     public fun isValidName(name: String): Boolean {
         val trimmed = name.trim()
         return trimmed.isNotEmpty() && trimmed.length <= MAX_NAME_LENGTH && trimmed.none { it.isISOControl() }
+    }
+}
+
+/** Whether a feed carries sound: none, beside its picture, or alone with no picture. [wire] is its number in [SenderInfo.sound]. */
+public enum class Sound(public val wire: Int) {
+    NONE(0),
+    WITH_PICTURE(1),
+    ONLY(2),
+    ;
+
+    public companion object {
+        /** A number this version does not know reads as [NONE]. */
+        public fun of(wire: Int): Sound = entries.firstOrNull { it.wire == wire } ?: NONE
     }
 }

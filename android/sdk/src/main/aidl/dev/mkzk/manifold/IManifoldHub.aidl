@@ -8,6 +8,7 @@ import dev.mkzk.manifold.SenderInfo;
 
 /** Frames never pass through the hub; it only forwards the receiver's Surface and audio pipe to the sender. */
 interface IManifoldHub {
+    /** Stays the first method, so every version can ask it. */
     int protocolVersion();
 
     /** Returns the registered name, which has a suffix if another app holds it. */

@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import android.view.Surface
 import dev.mkzk.manifold.Manifold
 import dev.mkzk.manifold.SenderInfo
+import dev.mkzk.manifold.Sound
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -199,7 +200,8 @@ internal class Registry(
     }
 
     private fun deliver(sender: SenderEntry, subscription: SubscriptionEntry) {
-        sender.link.deliver(subscription.id, subscription.surface, subscription.width, subscription.height, subscription.audioSink)
+        val surface = if (Sound.of(sender.announced.sound) == Sound.ONLY) null else subscription.surface
+        sender.link.deliver(subscription.id, surface, subscription.width, subscription.height, subscription.audioSink)
         subscription.delivered = true
     }
 
@@ -249,9 +251,8 @@ internal class Registry(
         it.width = raw.width.coerceIn(0, limits.maxDimension)
         it.height = raw.height.coerceIn(0, limits.maxDimension)
         it.fps = raw.fps.coerceIn(0, limits.maxFps)
-        it.hasAudio = raw.hasAudio
-        it.soundOnly = raw.soundOnly && raw.hasAudio
-        it.hasAlpha = raw.hasAlpha && !it.soundOnly
+        it.sound = Sound.of(raw.sound).wire
+        it.hasAlpha = raw.hasAlpha && it.sound != Sound.ONLY.wire
     }
 
     // A blocked app is not told what is running either.
@@ -274,9 +275,8 @@ internal class Registry(
                     width = s.announced.width,
                     height = s.announced.height,
                     fps = s.announced.fps,
-                    hasAudio = s.announced.hasAudio,
+                    sound = Sound.of(s.announced.sound),
                     watchers = subscriptions.values.count { it.senderName == s.announced.name && it.delivered },
-                    soundOnly = s.announced.soundOnly,
                     hasAlpha = s.announced.hasAlpha,
                 )
             },

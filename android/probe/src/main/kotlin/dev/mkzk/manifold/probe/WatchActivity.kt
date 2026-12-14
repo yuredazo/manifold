@@ -12,7 +12,7 @@ import android.view.SurfaceView
 import android.view.WindowManager
 import dev.mkzk.manifold.Manifold
 import dev.mkzk.manifold.ManifoldReceiver
-import dev.mkzk.manifold.SenderInfo
+import dev.mkzk.manifold.Sender
 import java.io.FileInputStream
 import java.io.IOException
 
@@ -45,7 +45,7 @@ class WatchActivity : Activity(), SurfaceHolder.Callback {
         receiver = ManifoldReceiver(
             this,
             object : ManifoldReceiver.Listener {
-                override fun onSenders(senders: List<SenderInfo>) {
+                override fun onSenders(senders: List<Sender>) {
                     if (subscription != null) return
                     val feed = senders.firstOrNull { it.name.startsWith(prefix) } ?: return
                     Log.i(TAG, "watching '${feed.name}' at ${width}x$height")

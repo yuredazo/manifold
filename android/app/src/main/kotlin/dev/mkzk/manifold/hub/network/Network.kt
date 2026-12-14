@@ -5,6 +5,7 @@ import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import dev.mkzk.manifold.Sound
 import dev.mkzk.manifold.hub.BuildConfig
 import dev.mkzk.manifold.hub.broker.Registry
 import dev.mkzk.manifold.hub.network.core.NativeEndpoint
@@ -392,7 +393,7 @@ internal class Network(
         val feeds = if (current.send) {
             registry.state.value.senders
                 .filter { !it.packageName.startsWith(REMOTE_PREFIX) }
-                .map { FeedInfo(it.name, it.width, it.height, it.fps, it.hasAudio, it.soundOnly, it.hasAlpha) }
+                .map { FeedInfo(it.name, it.width, it.height, it.fps, hasAudio = it.sound != Sound.NONE, soundOnly = it.sound == Sound.ONLY, hasAlpha = it.hasAlpha) }
         } else {
             emptyList()
         }

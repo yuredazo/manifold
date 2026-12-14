@@ -43,8 +43,8 @@ sender.start()
 sender.stop()
 ```
 
-- With `Config.hasAudio`, `Subscription.audioSink` takes 48 kHz stereo signed 16-bit little-endian PCM. It is null when the receiver does not want audio.
-- A sound-only feed sets `Config(name, hasAudio = true, soundOnly = true)`.
+- With `Config(name, sound = Sound.WITH_PICTURE)`, `Subscription.audioSink` takes 48 kHz stereo signed 16-bit little-endian PCM. It is null when the receiver does not want audio.
+- A sound-only feed sets `Config(name, sound = Sound.ONLY)`. Its subscriptions have no surface.
 - A feed with transparent pixels sets `hasAlpha = true` and draws premultiplied color.
 - Run the sender in a foreground service. Android can take about 20 seconds to restart a killed background service.
 
@@ -52,7 +52,7 @@ sender.stop()
 
 ```kotlin
 val receiver = ManifoldReceiver(context, object : ManifoldReceiver.Listener {
-    override fun onSenders(senders: List<SenderInfo>) {
+    override fun onSenders(senders: List<Sender>) {
         // The full list of announced senders, on every change.
     }
 })
@@ -64,7 +64,7 @@ receiver.stop()
 
 The receiver owns the surface it passes in. Nothing is delivered until the owner allows the app in the hub; `Listener.onAccessChanged` reports `PENDING`, `ALLOWED` or `BLOCKED`.
 
-`start()` can be called once per instance, `stop()` any number of times. Callbacks run on the main thread unless you pass an `Executor`. Sender names are 1 to 64 characters with no control characters. The public API is in `android/sdk/api/sdk.api`, and the hub's behavior in [PROTOCOL.md](docs/PROTOCOL.md).
+`start()` can be called once per instance, `stop()` any number of times. Callbacks run on the main thread unless you pass an `Executor`. When the installed hub speaks another protocol version, both listeners get `onHubIncompatible(hubIsNewer)`: if `hubIsNewer` is true your app needs the newer SDK, otherwise the hub needs updating. Sender names are 1 to 64 characters with no control characters. The public API is in `android/sdk/api/sdk.api`, and the hub's behavior in [PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Between devices
 

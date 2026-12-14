@@ -14,6 +14,7 @@ import android.util.Log
 import android.view.Display
 import android.view.Surface
 import dev.mkzk.manifold.SenderInfo
+import dev.mkzk.manifold.Sound
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.broker.Owner
 import dev.mkzk.manifold.hub.broker.Registry
@@ -227,7 +228,7 @@ internal class ScreenShare(private val registry: Registry, savedMuted: Set<Strin
             it.width = size.width
             it.height = size.height
             it.fps = FEED_FPS
-            it.hasAudio = hasSound
+            it.sound = (if (hasSound) Sound.WITH_PICTURE else Sound.NONE).wire
         }
     }
 }

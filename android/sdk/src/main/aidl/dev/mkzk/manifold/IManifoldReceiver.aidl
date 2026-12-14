@@ -6,6 +6,6 @@ oneway interface IManifoldReceiver {
     /** The full sender list, on every change. */
     void onSenders(in List<SenderInfo> senders);
 
-    /** 0 pending, 1 allowed, 2 blocked. Added after the first release; older receivers ignore it. */
+    /** 0 pending, 1 allowed, 2 blocked. */
     void onAccess(String subscriptionId, int access);
 }

@@ -21,17 +21,15 @@ public class ManifoldSender @JvmOverloads constructor(
     private val callbackExecutor: Executor = MainThreadExecutor,
 ) {
     /**
-     * What the feed announces about itself. A [width] or [height] of 0 means "no preference". A [soundOnly] feed has no
-     * picture: it needs [hasAudio], its subscribers' surfaces stay empty, and receivers that understand it play only the sound.
-     * A feed with [hasAlpha] draws pixels that are not opaque, and the hub keeps that transparency when it sends the feed to another device.
+     * What the feed announces. A [width] or [height] of 0 means "no preference", a [Sound.ONLY] feed gets no surface,
+     * and a feed with [hasAlpha] keeps its transparency when the hub sends it to another device.
      */
     public class Config @JvmOverloads constructor(
         public val name: String,
         public val width: Int = 0,
         public val height: Int = 0,
         public val fps: Int = 0,
-        public val hasAudio: Boolean = false,
-        public val soundOnly: Boolean = false,
+        public val sound: Sound = Sound.NONE,
         public val hasAlpha: Boolean = false,
     ) {
         init {
@@ -42,7 +40,7 @@ public class ManifoldSender @JvmOverloads constructor(
                 "width and height must be between 0 and ${Manifold.MAX_DIMENSION}"
             }
             require(fps in 0..Manifold.MAX_FPS) { "fps must be between 0 and ${Manifold.MAX_FPS}" }
-            require(!soundOnly || hasAudio) { "a sound-only feed needs hasAudio" }
+            require(!hasAlpha || sound != Sound.ONLY) { "a sound-only feed has no picture to keep transparent" }
         }
 
         @JvmOverloads
@@ -51,34 +49,31 @@ public class ManifoldSender @JvmOverloads constructor(
             width: Int = this.width,
             height: Int = this.height,
             fps: Int = this.fps,
-            hasAudio: Boolean = this.hasAudio,
-            soundOnly: Boolean = this.soundOnly,
+            sound: Sound = this.sound,
             hasAlpha: Boolean = this.hasAlpha,
-        ): Config = Config(name, width, height, fps, hasAudio, soundOnly, hasAlpha)
+        ): Config = Config(name, width, height, fps, sound, hasAlpha)
 
         override fun equals(other: Any?): Boolean =
             other is Config && name == other.name && width == other.width && height == other.height &&
-                fps == other.fps && hasAudio == other.hasAudio && soundOnly == other.soundOnly &&
-                hasAlpha == other.hasAlpha
+                fps == other.fps && sound == other.sound && hasAlpha == other.hasAlpha
 
         override fun hashCode(): Int {
             var hash = name.hashCode()
             hash = 31 * hash + width
             hash = 31 * hash + height
             hash = 31 * hash + fps
-            hash = 31 * hash + hasAudio.hashCode()
-            hash = 31 * hash + soundOnly.hashCode()
+            hash = 31 * hash + sound.hashCode()
             hash = 31 * hash + hasAlpha.hashCode()
             return hash
         }
 
-        override fun toString(): String =
-            "Config(name=$name, width=$width, height=$height, fps=$fps, hasAudio=$hasAudio, soundOnly=$soundOnly, hasAlpha=$hasAlpha)"
+        override fun toString(): String = "Config(name=$name, width=$width, height=$height, fps=$fps, sound=$sound, hasAlpha=$hasAlpha)"
     }
 
     public class Subscription internal constructor(
         public val id: String,
-        public val surface: Surface,
+        /** Null for a [Sound.ONLY] feed, which has no picture to draw. */
+        public val surface: Surface?,
         public val width: Int,
         public val height: Int,
         /**
@@ -102,6 +97,9 @@ public class ManifoldSender @JvmOverloads constructor(
         /** The hub is unreachable. Existing subscriptions have ended; the sender reconnects by itself. */
         public fun onHubLost() {}
 
+        /** The installed Manifold speaks another version: when [hubIsNewer], this app needs an update, otherwise Manifold does. */
+        public fun onHubIncompatible(hubIsNewer: Boolean) {}
+
         public fun onSubscribe(subscription: Subscription)
 
         public fun onUnsubscribe(subscriptionId: String)
@@ -117,7 +115,7 @@ public class ManifoldSender @JvmOverloads constructor(
     private val callback = object : IManifoldSender.Stub() {
         override fun onSubscribe(
             subscriptionId: String,
-            surface: Surface,
+            surface: Surface?,
             width: Int,
             height: Int,
             audioSink: ParcelFileDescriptor?,
@@ -159,6 +157,10 @@ public class ManifoldSender @JvmOverloads constructor(
             }
         }
 
+        override fun onHubIncompatible(hubIsNewer: Boolean) {
+            callbackExecutor.execute { listener.onHubIncompatible(hubIsNewer) }
+        }
+
         override fun onHubLost() {
             hub = null
             val ended = activeIds.toList()
@@ -176,7 +178,7 @@ public class ManifoldSender @JvmOverloads constructor(
         connection.open()
     }
 
-    /** Changes the announced size, frame rate or audio flag; the name cannot change. */
+    /** Changes the announced size, frame rate, sound or transparency; the name cannot change. */
     public fun update(config: Config) {
         check(state.get() == State.STARTED) { "the sender is not running" }
         require(config.name == this.config.name) { "the name of a running sender cannot change" }
@@ -218,8 +220,7 @@ public class ManifoldSender @JvmOverloads constructor(
         it.width = c.width
         it.height = c.height
         it.fps = c.fps
-        it.hasAudio = c.hasAudio
-        it.soundOnly = c.soundOnly
+        it.sound = c.sound.wire
         it.hasAlpha = c.hasAlpha
     }
 }

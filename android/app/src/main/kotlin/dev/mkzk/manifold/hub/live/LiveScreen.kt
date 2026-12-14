@@ -29,6 +29,7 @@ import com.composables.icons.lucide.Play
 import com.composables.icons.lucide.Tv
 import com.composables.icons.lucide.Video
 import com.composables.icons.lucide.Volume2
+import dev.mkzk.manifold.Sound
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.broker.Access
 import dev.mkzk.manifold.hub.broker.Registry
@@ -100,7 +101,7 @@ internal fun LiveScreen(
     val current = snapshot.senders.firstOrNull { it.name == previewed }
     SideEffect { if (current != null) lastSeen = current }
     previewed?.let { name ->
-        val known = current ?: lastSeen?.takeIf { it.name == name } ?: SenderRow(name, "", "", 0, 0, 0, false, 0)
+        val known = current ?: lastSeen?.takeIf { it.name == name } ?: SenderRow(name, "", "", 0, 0, 0, Sound.NONE, 0)
         FeedPreview(registry, known, title = titles[name] ?: name, stats = stats[name], live = current != null, canControl = name in controllable, captured = captured, sendInput = sendInput, rumbles = rumbles, copied = copied) {
             previewed = null
         }
@@ -191,7 +192,7 @@ private fun FeedRow(tile: Tile, announcedTitle: String?, previewable: Boolean, o
     } else {
         buildList {
             if (!remote) add(feed.app)
-            if (feed.soundOnly) {
+            if (feed.sound == Sound.ONLY) {
                 add(stringResource(R.string.feed_sound_only))
             } else {
                 if (feed.width > 0 && feed.height > 0) add("${feed.width}x${feed.height}")
@@ -202,7 +203,7 @@ private fun FeedRow(tile: Tile, announcedTitle: String?, previewable: Boolean, o
     }.joinToString(" · ")
     val icon = when {
         feed == null -> Lucide.Hourglass
-        feed.soundOnly -> Lucide.Volume2
+        feed.sound == Sound.ONLY -> Lucide.Volume2
         else -> Lucide.Video
     }
     ListRow(

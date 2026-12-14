@@ -8,7 +8,7 @@ parcelable SenderInfo {
     int width = 0;
     int height = 0;
     int fps = 0;
-    boolean hasAudio = false;
-    boolean soundOnly = false;
+    /** 0 none, 1 with the picture, 2 alone. */
+    int sound = 0;
     boolean hasAlpha = false;
 }

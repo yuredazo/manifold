@@ -5,6 +5,7 @@ import android.os.Process
 import android.util.Log
 import dev.mkzk.manifold.hub.BuildConfig
 import dev.mkzk.manifold.SenderInfo
+import dev.mkzk.manifold.Sound
 import dev.mkzk.manifold.hub.broker.Access
 import dev.mkzk.manifold.hub.broker.Owner
 import dev.mkzk.manifold.hub.broker.ReceiverLink
@@ -84,7 +85,7 @@ internal class NetworkPublisher(
         }
         // A feed with no picture has nothing to encode. Encoders refuse sizes past their own limit (one phone stops at
         // 2560x1440, and alpha doubles the height), and not always the listed one, so the picture shrinks and retries.
-        val encoder = if (feed.soundOnly) null else {
+        val encoder = if (feed.sound == Sound.ONLY) null else {
             val wanted = width to height
             var scale = H264Encoder.fittingScale(width, height * rows)
             var opened: H264Encoder? = null
@@ -116,7 +117,7 @@ internal class NetworkPublisher(
             return refuse(Control.Refusal.FAILED)
         } else null
 
-        val pipe = if (request.audio && feed.hasAudio) ParcelFileDescriptor.createPipe() else null
+        val pipe = if (request.audio && feed.sound != Sound.NONE) ParcelFileDescriptor.createPipe() else null
         val audio = pipe?.let { (source, _) -> openAudio(source, current, request.streamId, key) }
         val audioSink = if (audio != null) pipe[1] else null
         if (audio == null) pipe?.forEach { runCatching { it.close() } }

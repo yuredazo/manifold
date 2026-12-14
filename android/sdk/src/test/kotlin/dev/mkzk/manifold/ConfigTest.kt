@@ -23,20 +23,24 @@ class ConfigTest {
         assertEquals(0, config.width)
         assertEquals(0, config.height)
         assertEquals(0, config.fps)
-        assertFalse(config.hasAudio)
+        assertEquals(Sound.NONE, config.sound)
     }
 
     @Test
-    fun aSoundOnlyFeedNeedsSoundAndIsNotTheDefault() {
-        assertFalse(ManifoldSender.Config("avatar", hasAudio = true).soundOnly)
+    fun aSoundOnlyFeedKeepsItsSoundAndCannotBeTransparent() {
+        val config = ManifoldSender.Config("radio", sound = Sound.ONLY)
 
-        val config = ManifoldSender.Config("radio", hasAudio = true, soundOnly = true)
+        assertNotEquals(config, config.copy(sound = Sound.WITH_PICTURE))
+        assertEquals(Sound.ONLY, config.copy(name = "other").sound)
+        rejected { ManifoldSender.Config("radio", sound = Sound.ONLY, hasAlpha = true) }
+        rejected { ManifoldSender.Config("avatar", hasAlpha = true).copy(sound = Sound.ONLY) }
+    }
 
-        assertTrue(config.soundOnly)
-        assertNotEquals(config, config.copy(soundOnly = false))
-        assertTrue(config.copy(name = "other").soundOnly)
-        rejected { ManifoldSender.Config("radio", soundOnly = true) }
-        rejected { config.copy(hasAudio = false) }
+    @Test
+    fun soundTravelsAsItsOwnNumberAndUnknownNumbersMeanNone() {
+        Sound.entries.forEach { assertEquals(it, Sound.of(it.wire)) }
+        assertEquals(listOf(0, 1, 2), listOf(Sound.NONE, Sound.WITH_PICTURE, Sound.ONLY).map { it.wire })
+        listOf(-1, 3, Int.MAX_VALUE).forEach { assertEquals(Sound.NONE, Sound.of(it)) }
     }
 
     @Test
@@ -61,11 +65,11 @@ class ConfigTest {
 
     @Test
     fun copyChangesOnlyWhatIsAsked() {
-        val original = ManifoldSender.Config("avatar", width = 640, height = 480, fps = 30, hasAudio = true)
+        val original = ManifoldSender.Config("avatar", width = 640, height = 480, fps = 30, sound = Sound.WITH_PICTURE)
 
         val bigger = original.copy(width = 1280, height = 720)
 
-        assertEquals(ManifoldSender.Config("avatar", 1280, 720, 30, true), bigger)
+        assertEquals(ManifoldSender.Config("avatar", 1280, 720, 30, Sound.WITH_PICTURE), bigger)
         assertNotEquals(original, bigger)
     }
 
@@ -82,12 +86,12 @@ class ConfigTest {
 
     @Test
     fun equalConfigsHaveEqualHashCodesAndReadableText() {
-        val a = ManifoldSender.Config("avatar", 1, 2, 3, true)
-        val b = ManifoldSender.Config("avatar", 1, 2, 3, true)
+        val a = ManifoldSender.Config("avatar", 1, 2, 3, Sound.WITH_PICTURE)
+        val b = ManifoldSender.Config("avatar", 1, 2, 3, Sound.WITH_PICTURE)
 
         assertEquals(a, b)
         assertEquals(a.hashCode(), b.hashCode())
-        assertEquals("Config(name=avatar, width=1, height=2, fps=3, hasAudio=true, soundOnly=false, hasAlpha=false)", a.toString())
+        assertEquals("Config(name=avatar, width=1, height=2, fps=3, sound=WITH_PICTURE, hasAlpha=false)", a.toString())
     }
 
     @Test

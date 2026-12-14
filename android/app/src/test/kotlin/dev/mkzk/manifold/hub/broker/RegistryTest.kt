@@ -1,8 +1,10 @@
 package dev.mkzk.manifold.hub.broker
 
+import android.graphics.SurfaceTexture
 import android.os.ParcelFileDescriptor
 import android.view.Surface
 import dev.mkzk.manifold.SenderInfo
+import dev.mkzk.manifold.Sound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -15,10 +17,12 @@ class RegistryTest {
     private class FakeSender : SenderLink {
         override val key = Any()
         val delivered = mutableListOf<String>()
+        val surfaces = mutableListOf<Surface?>()
         val revoked = mutableListOf<String>()
 
         override fun deliver(subscriptionId: String, surface: Surface?, width: Int, height: Int, audioSink: ParcelFileDescriptor?) {
             delivered += subscriptionId
+            surfaces += surface
         }
 
         override fun revoke(subscriptionId: String) {
@@ -61,6 +65,38 @@ class RegistryTest {
     private fun Registry.watchUndecided(receiver: FakeReceiver, owner: Owner = viewer, name: String = "avatar"): String {
         addReceiver(receiver, owner)
         return subscribe(receiver.key, owner.uid, name, null, 320, 240, null)!!
+    }
+
+    @Test
+    fun aSoundOnlySenderGetsNoSurface() {
+        val registry = Registry()
+        val radio = FakeSender()
+        val screen = FakeSender()
+        registry.addSender(radio, info("radio").also { it.sound = Sound.ONLY.wire }, appA)
+        registry.addSender(screen, info("screen").also { it.sound = Sound.WITH_PICTURE.wire }, appB)
+        val receiver = FakeReceiver()
+        registry.addReceiver(receiver, viewer)
+        registry.setAccess(viewer.packageName, Access.ALLOWED)
+        val surface = Surface(SurfaceTexture(0))
+
+        registry.subscribe(receiver.key, viewer.uid, "radio", surface, 320, 240, null)
+        registry.subscribe(receiver.key, viewer.uid, "screen", surface, 320, 240, null)
+
+        assertEquals(listOf<Surface?>(null), radio.surfaces)
+        assertEquals(listOf<Surface?>(surface), screen.surfaces)
+    }
+
+    @Test
+    fun anUnknownSoundReadsAsNoneAndASoundOnlyFeedIsNeverTransparent() {
+        val registry = Registry()
+
+        registry.addSender(FakeSender(), info("odd").also { it.sound = 7 }, appA)
+        registry.addSender(FakeSender(), info("radio").also { it.sound = Sound.ONLY.wire; it.hasAlpha = true }, appB)
+
+        val rows = registry.state.value.senders.associateBy { it.name }
+        assertEquals(Sound.NONE, rows.getValue("odd").sound)
+        assertEquals(Sound.ONLY, rows.getValue("radio").sound)
+        assertFalse(rows.getValue("radio").hasAlpha)
     }
 
     @Test

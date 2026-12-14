@@ -1,5 +1,7 @@
 package dev.mkzk.manifold.hub.broker
 
+import dev.mkzk.manifold.Sound
+
 internal data class SenderRow(
     val name: String,
     val app: String,
@@ -7,9 +9,8 @@ internal data class SenderRow(
     val width: Int,
     val height: Int,
     val fps: Int,
-    val hasAudio: Boolean,
+    val sound: Sound,
     val watchers: Int,
-    val soundOnly: Boolean = false,
     val hasAlpha: Boolean = false,
 )
 

@@ -113,6 +113,7 @@ import com.composables.icons.lucide.Volume2
 import com.composables.icons.lucide.VolumeX
 import com.composables.icons.lucide.X
 import com.composables.icons.lucide.ZoomIn
+import dev.mkzk.manifold.Sound
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.broker.Owner
 import dev.mkzk.manifold.hub.broker.Registry
@@ -175,7 +176,7 @@ internal fun FeedPreview(
     val context = LocalContext.current
     val owner = remember { Owner(Process.myUid(), context.packageName, context.getString(R.string.preview_watcher)) }
     val session = remember(feed.name) {
-        PreviewSession(registry, owner, feed.name, newSound = if (feed.hasAudio) ::PreviewSound else null)
+        PreviewSession(registry, owner, feed.name, newSound = if (feed.sound != Sound.NONE) ::PreviewSound else null)
     }
     var refused by remember(feed.name) { mutableStateOf(false) }
     var muted by remember(feed.name) { mutableStateOf(false) }
@@ -225,7 +226,7 @@ internal fun FeedPreview(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .pointerInput(steering) { if (!steering) detectTapGestures(onTap = { controls = !controls }, onDoubleTap = { if (!feed.soundOnly) fill = !fill }) },
+                .pointerInput(steering) { if (!steering) detectTapGestures(onTap = { controls = !controls }, onDoubleTap = { if (feed.sound != Sound.ONLY) fill = !fill }) },
             contentAlignment = Alignment.Center,
         ) {
             // A feed without a size fills the screen, since its sender draws for that shape.
@@ -237,9 +238,9 @@ internal fun FeedPreview(
                 Rect(Offset((maxWidth.toPx() - size.width) / 2, (maxHeight.toPx() - size.height) / 2), size)
             }
             val beside = with(LocalDensity.current) { (maxWidth.toPx() - picture.right).coerceAtLeast(0f).toDp() }
-            val enterPictureInPicture = rememberPictureInPicture(ratio, enabled = !feed.soundOnly) { inPictureInPicture = it }
+            val enterPictureInPicture = rememberPictureInPicture(ratio, enabled = feed.sound != Sound.ONLY) { inPictureInPicture = it }
 
-            if (feed.soundOnly) {
+            if (feed.sound == Sound.ONLY) {
                 LaunchedEffect(session) { refused = !session.start(null, 1, 1) }
                 Icon(Lucide.Volume2, contentDescription = null, modifier = Modifier.size(72.dp), tint = Color.White.copy(alpha = 0.6f))
             } else {
@@ -266,7 +267,7 @@ internal fun FeedPreview(
                     )
                 }
             }
-            if (steering && !feed.soundOnly) {
+            if (steering && feed.sound != Sound.ONLY) {
                 val speed = LOOK_SPEED * if (feed.width > 0) feed.width / picture.width else 1f
                 val view = LocalView.current
                 val pads = remember(session) { PadReader(view.context, steer) }
@@ -583,7 +584,7 @@ private fun BottomBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (feed.hasAudio) {
+        if (feed.sound != Sound.NONE) {
             IconButton(onClick = onToggleSound) {
                 Icon(
                     if (muted) Lucide.VolumeX else Lucide.Volume2,
@@ -597,7 +598,7 @@ private fun BottomBar(
                 Icon(Lucide.MousePointer2, contentDescription = stringResource(R.string.preview_control), tint = Zinc50)
             }
         }
-        if (!feed.soundOnly) {
+        if (feed.sound != Sound.ONLY) {
             IconButton(onClick = onToggleFill) {
                 Icon(
                     if (fill) Lucide.Minimize else Lucide.Maximize,

@@ -17,6 +17,23 @@ internal fun accessOf(wire: Int): ManifoldReceiver.Access = when (wire) {
     else -> ManifoldReceiver.Access.PENDING
 }
 
+/** A feed the hub announces. The hub sets [app] and [packageName] from the sending app's real identity. */
+public class Sender internal constructor(
+    public val name: String,
+    public val app: String,
+    public val packageName: String,
+    public val width: Int,
+    public val height: Int,
+    public val fps: Int,
+    public val sound: Sound,
+    public val hasAlpha: Boolean,
+) {
+    override fun toString(): String = "Sender(name=$name, app=$app, ${width}x$height, fps=$fps, sound=$sound, hasAlpha=$hasAlpha)"
+}
+
+internal fun senderOf(info: SenderInfo): Sender =
+    Sender(info.name.orEmpty(), info.label.orEmpty(), info.packageName.orEmpty(), info.width, info.height, info.fps, Sound.of(info.sound), info.hasAlpha)
+
 /**
  * Lists announced senders and subscribes to their video, and optionally audio, surviving hub restarts. Callbacks run on
  * [callbackExecutor]. You keep the surface and audio pipe you pass in and release them after [unsubscribe].
@@ -38,9 +55,12 @@ public class ManifoldReceiver @JvmOverloads constructor(
 
     public interface Listener {
         /** Every announced sender, on each change. Empty while the hub is unreachable. */
-        public fun onSenders(senders: List<SenderInfo>)
+        public fun onSenders(senders: List<Sender>)
 
         public fun onConnectionChanged(connected: Boolean) {}
+
+        /** The installed Manifold speaks another version: when [hubIsNewer], this app needs an update, otherwise Manifold does. */
+        public fun onHubIncompatible(hubIsNewer: Boolean) {}
 
         /** The hub refused this receiver, for example because it has too many. */
         public fun onRegistrationRefused() {}
@@ -73,7 +93,8 @@ public class ManifoldReceiver @JvmOverloads constructor(
 
     private val callback = object : IManifoldReceiver.Stub() {
         override fun onSenders(senders: List<SenderInfo>) {
-            callbackExecutor.execute { listener.onSenders(senders) }
+            val list = senders.map(::senderOf)
+            callbackExecutor.execute { listener.onSenders(list) }
         }
 
         override fun onAccess(subscriptionId: String, access: Int) {
@@ -100,6 +121,10 @@ public class ManifoldReceiver @JvmOverloads constructor(
             }
             wanted.forEach { issue(hub, it) }
             callbackExecutor.execute { listener.onConnectionChanged(true) }
+        }
+
+        override fun onHubIncompatible(hubIsNewer: Boolean) {
+            callbackExecutor.execute { listener.onHubIncompatible(hubIsNewer) }
         }
 
         override fun onHubLost() {

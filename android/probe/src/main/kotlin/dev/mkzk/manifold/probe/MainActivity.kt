@@ -18,7 +18,7 @@ import android.util.Log
 import android.view.View
 import dev.mkzk.manifold.ManifoldReceiver
 import dev.mkzk.manifold.ManifoldSender
-import dev.mkzk.manifold.SenderInfo
+import dev.mkzk.manifold.Sender
 import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicReference
@@ -117,7 +117,7 @@ class MainActivity : Activity() {
 
     private fun startReceiver(): ManifoldReceiver {
         val receiver = ManifoldReceiver(applicationContext, object : ManifoldReceiver.Listener {
-            override fun onSenders(senders: List<SenderInfo>) {
+            override fun onSenders(senders: List<Sender>) {
                 this@MainActivity.senders = senders.map { it.name }
                 Log.i(TAG, "RECEIVER senders=${this@MainActivity.senders}")
             }

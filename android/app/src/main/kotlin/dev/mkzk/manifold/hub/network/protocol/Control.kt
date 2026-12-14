@@ -1,5 +1,7 @@
 package dev.mkzk.manifold.hub.network.protocol
 
+import dev.mkzk.manifold.Sound
+
 // soundOnly has no picture, and its size is 0. hasAlpha means the picture can be asked for with its transparency.
 internal data class FeedInfo(
     // What subscribers ask for, so it stays the same for as long as the feed exists.
@@ -18,6 +20,12 @@ internal data class FeedInfo(
     val clipboard: Boolean = false,
 ) {
     val label get() = title.ifEmpty { name }
+
+    val sound: Sound get() = when {
+        soundOnly -> Sound.ONLY
+        hasAudio -> Sound.WITH_PICTURE
+        else -> Sound.NONE
+    }
 }
 
 internal enum class MouseButton(val code: Int) {

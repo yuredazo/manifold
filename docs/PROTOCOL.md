@@ -1,10 +1,10 @@
 # Manifold protocol and security model
 
-How the hub and the SDK behave on one phone, protocol version 1. Most apps should use `ManifoldSender` and `ManifoldReceiver` and never touch the AIDL. The registry and access rules are in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/broker`.
+How the hub and the SDK behave on one phone, protocol version 2. Most apps should use `ManifoldSender` and `ManifoldReceiver` and never touch the AIDL. The registry and access rules are in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/broker`.
 
 ## Connecting
 
-Clients bind with the action `dev.mkzk.manifold.BIND`, restricted to the package `dev.mkzk.manifold`, which the SDK declares in `<queries>`. The first call is `protocolVersion()`; the SDK refuses a hub with a different version.
+Clients bind with the action `dev.mkzk.manifold.BIND`, restricted to the package `dev.mkzk.manifold`, which the SDK declares in `<queries>`. The first call is `protocolVersion()`, which stays the first method in every version. The SDK refuses a hub with a different version and tells the app through `onHubIncompatible`.
 
 If the hub dies or is updated, the SDK rebinds after 1 second, backing off to 30 seconds. If the hub is not installed, it picks up a later install within seconds.
 
@@ -15,16 +15,16 @@ Defined in `android/sdk/src/main/aidl/dev/mkzk/manifold/`.
 | Call | Who | Meaning |
 | --- | --- | --- |
 | `registerSender(info, callback)` | Sender | Announce a feed. Returns the name it got, or null if refused. |
-| `updateSender(info, callback)` | Sender | Change size, fps, audio or sound-only. The name cannot change. |
+| `updateSender(info, callback)` | Sender | Change size, fps, sound or transparency. The name cannot change. |
 | `unregisterSender(callback)` | Sender | Remove the feed. |
 | `registerReceiver(callback)` | Receiver | Start getting the sender list, pushed at once. |
 | `unregisterReceiver(callback)` | Receiver | Stop, and drop this receiver's subscriptions. |
 | `subscribe(receiver, senderName, surface, width, height, audioSink)` | Receiver | Watch a sender. Returns a subscription id, or null if refused. |
 | `unsubscribe(subscriptionId)` | Receiver | Stop watching. |
 
-Callbacks from the hub are `oneway`: `IManifoldSender.onSubscribe(id, surface, width, height, audioSink)` and `onUnsubscribe(id)`; `IManifoldReceiver.onSenders(list)`, always the full list, and `onAccess(id, access)` with 0 pending, 1 allowed or 2 blocked.
+Callbacks from the hub are `oneway`: `IManifoldSender.onSubscribe(id, surface, width, height, audioSink)`, with a null surface for a sound-only feed, and `onUnsubscribe(id)`; `IManifoldReceiver.onSenders(list)`, always the full list, and `onAccess(id, access)` with 0 pending, 1 allowed or 2 blocked.
 
-`SenderInfo` carries `name`, `label`, `packageName`, `width`, `height`, `fps`, `hasAudio`, `soundOnly` and `hasAlpha`.
+`SenderInfo` carries `name`, `label`, `packageName`, `width`, `height`, `fps`, `sound` (0 none, 1 with the picture, 2 alone) and `hasAlpha`. The SDK hands receivers a read-only `Sender` made from it.
 
 ## Behavior
 
@@ -75,7 +75,7 @@ It does not guarantee:
 - Per-feed approval. An allowed receiver can watch every feed, and a sender is not told which app watches.
 - Hidden feed names. Any receiver gets the sender list until it is blocked.
 - Approval for senders. Any app can announce a feed.
-- Unique names. An app that announces `my-avatar` first keeps it. A receiver that cares should check `packageName` in `SenderInfo` before subscribing.
+- Unique names. An app that announces `my-avatar` first keeps it. A receiver that cares should check the `Sender`'s `packageName` before subscribing.
 - Safe pictures. A receiver should treat what a sender draws as untrusted content.
 - Rate limits on calls.
 - A trustworthy hub. A modified build of `dev.mkzk.manifold` gets all of this trust, so install the hub only from a source you trust.

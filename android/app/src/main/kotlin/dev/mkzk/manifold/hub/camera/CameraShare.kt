@@ -438,7 +438,6 @@ internal class CameraShare(
             it.width = size.width
             it.height = size.height
             it.fps = FEED_FPS
-            it.hasAudio = false
         }
     }
 }

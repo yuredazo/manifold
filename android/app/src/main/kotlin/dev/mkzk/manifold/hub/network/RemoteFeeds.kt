@@ -7,6 +7,7 @@ import dev.mkzk.manifold.hub.BuildConfig
 import android.view.Surface
 import dev.mkzk.manifold.Manifold
 import dev.mkzk.manifold.SenderInfo
+import dev.mkzk.manifold.Sound
 import dev.mkzk.manifold.hub.broker.Owner
 import dev.mkzk.manifold.hub.broker.Registry
 import dev.mkzk.manifold.hub.broker.SenderLink
@@ -163,8 +164,7 @@ internal class RemoteFeeds(
                 it.width = feed.width
                 it.height = feed.height
                 it.fps = feed.fps
-                it.hasAudio = feed.hasAudio
-                it.soundOnly = feed.soundOnly
+                it.sound = feed.sound.wire
                 it.hasAlpha = feed.hasAlpha
             }
             val owner = Owner(ownUid, REMOTE_PREFIX + device.fingerprint, device.name)
