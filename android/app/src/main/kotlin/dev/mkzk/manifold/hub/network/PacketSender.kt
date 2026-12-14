@@ -2,6 +2,7 @@ package dev.mkzk.manifold.hub.network
 
 import android.os.Process
 import android.util.Log
+import dev.mkzk.manifold.hub.BuildConfig
 import dev.mkzk.manifold.hub.network.protocol.Address
 
 private const val STATS_TAG = "NetStats"
@@ -101,7 +102,7 @@ internal class PacketSender(private val deliver: (Address, ByteArray) -> Unit, s
             }
             val started = System.nanoTime()
             deliver(packet.to, packet.bytes)
-            report(1, packet.bytes.size, System.nanoTime() - started)
+            if (BuildConfig.DEBUG) report(1, packet.bytes.size, System.nanoTime() - started)
         }
     }
 

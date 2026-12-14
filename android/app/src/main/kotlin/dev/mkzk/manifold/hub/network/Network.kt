@@ -5,6 +5,7 @@ import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import dev.mkzk.manifold.hub.BuildConfig
 import dev.mkzk.manifold.hub.broker.Registry
 import dev.mkzk.manifold.hub.network.core.NativeEndpoint
 import dev.mkzk.manifold.hub.network.core.ReceivedFrame
@@ -194,7 +195,7 @@ internal class Network(
         override fun onReceived(device: Device, streamId: Int, counts: StreamCounts, frames: List<ReceivedFrame>) {
             remote.onReceived(device, streamId, counts, frames)
         }
-    }, save = saveDevices, log = { Log.i(TAG, it) }, transmitMedia = sender::sendMedia)
+    }, save = saveDevices, log = { if (BuildConfig.DEBUG) Log.i(TAG, it) }, transmitMedia = sender::sendMedia)
 
     val devices: StateFlow<List<Device>> = endpoint.devices
 

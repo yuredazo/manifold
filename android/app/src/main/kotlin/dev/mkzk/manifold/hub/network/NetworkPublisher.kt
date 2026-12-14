@@ -3,6 +3,7 @@ package dev.mkzk.manifold.hub.network
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.util.Log
+import dev.mkzk.manifold.hub.BuildConfig
 import dev.mkzk.manifold.SenderInfo
 import dev.mkzk.manifold.hub.broker.Access
 import dev.mkzk.manifold.hub.broker.Owner
@@ -103,7 +104,7 @@ internal class NetworkPublisher(
                     scale = minOf(scale, 1f) * ENCODER_SHRINK
                 }
             }
-            if (width to height != wanted) Log.i(TAG, "'${feed.name}' for ${current.name} shrunk to ${width}x$height to fit the encoder")
+            if (BuildConfig.DEBUG && width to height != wanted) Log.i(TAG, "'${feed.name}' for ${current.name} shrunk to ${width}x$height to fit the encoder")
             opened
         }
 
@@ -160,13 +161,15 @@ internal class NetworkPublisher(
         val now = System.nanoTime()
         for ((key, stream) in streams) {
             val report = stream.stats.window(key.second, now) ?: continue
-            val rtt = endpoint.rttMs(key.first)?.let { "%.1f".format(Locale.ROOT, it) } ?: "?"
-            val peer = stream.lastReport?.let { "${it.lostFrames} lost, ${it.resendRequests} resends asked of ${it.fragments} fragments" } ?: "no report yet"
-            Log.i(
-                STATS_TAG,
-                "send stream ${key.second} ${report.fps10 / 10f} fps ${report.bitrateKbps} kbps encode ${report.encodeMs10 / 10f} ms " +
-                    "send ${report.sendMs10 / 10f} ms rtt $rtt ms target ${stream.kbps} kbps; peer: $peer",
-            )
+            if (BuildConfig.DEBUG) {
+                val rtt = endpoint.rttMs(key.first)?.let { "%.1f".format(Locale.ROOT, it) } ?: "?"
+                val peer = stream.lastReport?.let { "${it.lostFrames} lost, ${it.resendRequests} resends asked of ${it.fragments} fragments" } ?: "no report yet"
+                Log.i(
+                    STATS_TAG,
+                    "send stream ${key.second} ${report.fps10 / 10f} fps ${report.bitrateKbps} kbps encode ${report.encodeMs10 / 10f} ms " +
+                        "send ${report.sendMs10 / 10f} ms rtt $rtt ms target ${stream.kbps} kbps; peer: $peer",
+                )
+            }
             endpoint.sendSenderStats(key.first, report)
         }
     }
@@ -179,7 +182,7 @@ internal class NetworkPublisher(
         val stream = streams[device.publicKey to streamId] ?: return
         stream.kbps = kbps
         val report = stream.lastReport
-        Log.i(STATS_TAG, "stream $streamId: ${report?.lostFrames} lost, ${report?.resendRequests} resends asked of ${report?.fragments}, bitrate now $kbps kbps")
+        if (BuildConfig.DEBUG) Log.i(STATS_TAG, "stream $streamId: ${report?.lostFrames} lost, ${report?.resendRequests} resends asked of ${report?.fragments}, bitrate now $kbps kbps")
         stream.encoder?.setBitrate(kbps)
     }
 

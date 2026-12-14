@@ -3,6 +3,7 @@ package dev.mkzk.manifold.hub.network
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.util.Log
+import dev.mkzk.manifold.hub.BuildConfig
 import android.view.Surface
 import dev.mkzk.manifold.Manifold
 import dev.mkzk.manifold.SenderInfo
@@ -312,8 +313,10 @@ internal class RemoteFeeds(
             val snapshot = StreamSnapshot(stream.feed, stream.deviceName, stream.deviceKey, window, endpoint.rttMs(stream.deviceKey), stream.sender)
             stream.latest = snapshot
             updated = true
-            Log.i(STATS_TAG, "recv ${snapshot.describe()}")
-            stream.audio?.let { Log.i(STATS_TAG, "audio ${it.speedPpm} ppm against the sender, ${it.cutChunks} chunks cut, delay ${stream.playout.delay / 1_000_000} ms") }
+            if (BuildConfig.DEBUG) {
+                Log.i(STATS_TAG, "recv ${snapshot.describe()}")
+                stream.audio?.let { Log.i(STATS_TAG, "audio ${it.speedPpm} ppm against the sender, ${it.cutChunks} chunks cut, delay ${stream.playout.delay / 1_000_000} ms") }
+            }
         }
         if (updated) publishStats()
     }
@@ -367,7 +370,7 @@ internal class RemoteFeeds(
                         stream.stats.decoded(nanos)
                         if (!stream.shown) {
                             stream.shown = true
-                            Log.i(STATS_TAG, "first picture of ${stream.feed} ${(System.nanoTime() - stream.subscribedAt) / 1_000_000} ms after subscribing")
+                            if (BuildConfig.DEBUG) Log.i(STATS_TAG, "first picture of ${stream.feed} ${(System.nanoTime() - stream.subscribedAt) / 1_000_000} ms after subscribing")
                         }
                     }
                 },
