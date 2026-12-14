@@ -88,7 +88,10 @@ fn write_icon(out: &Path) -> PathBuf {
     std::fs::write(&icon, ico).unwrap();
     let script = out.join("app.rc");
     // rc reads the path as a C string, so its backslashes are doubled.
-    std::fs::write(&script, format!("1 ICON \"{}\"\n", icon.display().to_string().replace('\\', "\\\\"))).unwrap();
+    let quoted = |path: &Path| path.display().to_string().replace('\\', "\\\\");
+    // Common controls 6 holds functions that debug builds import and the old version lacks, so without it they don't start.
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("manifold.manifest");
+    std::fs::write(&script, format!("1 ICON \"{}\"\n1 24 \"{}\"\n", quoted(&icon), quoted(&manifest))).unwrap();
     script
 }
 
@@ -127,4 +130,5 @@ fn build_windows_parts() {
 
     embed_resource::compile(write_icon(&out), embed_resource::NONE).manifest_optional().unwrap();
     println!("cargo:rerun-if-changed=assets/logo.svg");
+    println!("cargo:rerun-if-changed=assets/manifold.manifest");
 }
