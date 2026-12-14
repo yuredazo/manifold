@@ -21,7 +21,7 @@ There is no public Maven artifact yet. Publish the SDK to a local repository fro
 ./gradlew :sdk:publishReleasePublicationToLocalRepository
 ```
 
-This writes `dev.mkzk.manifold:manifold-sdk:1.1.0` to `android/sdk/build/repo`. Add that folder as a Maven repository, or include the `sdk` module as a Gradle project.
+This writes `dev.mkzk.manifold:manifold-sdk:2.0.0` to `android/sdk/build/repo`. Add that folder as a Maven repository, or include the `sdk` module as a Gradle project.
 
 ### Sending
 
