@@ -53,13 +53,13 @@ With "Keep running in the tray" on, closing the window keeps the hub running. "S
 
 The hub runs with your normal rights, and Windows keeps such a program from sending input to one that runs as administrator. "Control programs run as administrator" in Settings, after one UAC prompt, adds a scheduled task that starts a small helper with administrator rights when you sign in. It carries the mouse and keyboard input from controlling devices, and accepts it only from this copy of the hub. Switching it off removes the task, again after a UAC prompt.
 
-While it is on, a program running as you could use the helper to control programs that run as administrator. Turn it on only when Manifold is installed in a folder only administrators can change, such as Program Files, since the task starts whatever program is at that path.
+The switch works only when Manifold is installed under Program Files, as Lostscapes installs it, because the task starts whatever program is at that path and only administrators can change files there. A program running as you could still take over the running hub and control programs that run as administrator through it.
 
 ## UAC prompts and the lock screen
 
 UAC prompts and the lock screen are on Windows' secure desktop, which ordinary programs cannot capture or control. "Show UAC prompts and lock screen" in Settings installs a service, "Manifold secure desktop", that runs a copy of the hub as SYSTEM from `C:\Program Files\Manifold Secure Desktop` and streams the secure desktop while it is up.
 
-While it is on, any program running as you can talk to its helper, so a program you run could answer a UAC prompt. Leave it off on a PC where that matters. Switching it off removes the service. After the hub updates, switch it off and on to update the service.
+The switch works only when Manifold is installed under Program Files. The service records the hub's path when it is installed, and its helper accepts input only from the program at that path. A program running as you could still take over the running hub and answer a UAC prompt through it, so leave it off on a PC where that matters. Switching it off removes the service. After the hub updates, switch it off and on to update the service.
 
 ## Files
 

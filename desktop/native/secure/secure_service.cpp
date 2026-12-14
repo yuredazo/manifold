@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <string>
 
+#include "secure_link.h"
+
 namespace {
 
 constexpr wchar_t kServiceName[] = L"ManifoldSecureDesktop";
@@ -33,6 +35,18 @@ std::wstring InstallFolder() {
   return folder;
 }
 
+bool InProgramFiles(const std::wstring& path) {
+  PWSTR program_files = nullptr;
+  bool inside = false;
+  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, 0, nullptr, &program_files))) {
+    const std::wstring folder = std::wstring(program_files) + L"\\";
+    inside = path.size() > folder.size() &&
+             CompareStringOrdinal(path.c_str(), static_cast<int>(folder.size()), folder.c_str(), static_cast<int>(folder.size()), TRUE) == CSTR_EQUAL;
+  }
+  CoTaskMemFree(program_files);
+  return inside;
+}
+
 void Report(DWORD state) {
   SERVICE_STATUS status{};
   status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
@@ -59,7 +73,7 @@ HANDLE StartHelper(DWORD session) {
                        SecurityImpersonation, TokenPrimary, &token) &&
       SetTokenInformation(token, TokenSessionId, &session, sizeof(session))) {
     const std::wstring exe = OwnPath();
-    std::wstring command = L"\"" + exe + L"\" " + kHelperFlag;
+    std::wstring command = L"\"" + exe + L"\" " + kHelperFlag + L" \"" + secure_link::HubArgument() + L"\"";
     STARTUPINFOW startup{sizeof(startup)};
     wchar_t desktop[] = L"winsta0\\default";
     startup.lpDesktop = desktop;
@@ -143,6 +157,8 @@ int32_t secure_install() {
   const std::wstring folder = InstallFolder();
   const std::wstring source = OwnPath();
   if (folder.empty() || source.empty()) return 1;
+  // The helper trusts only the hub at this path, which holds only while users can't replace the file there.
+  if (!InProgramFiles(source)) return 7;
   const std::wstring target = folder + L"\\manifold_hub.exe";
   SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE);
   if (!manager) return 2;
@@ -152,7 +168,7 @@ int32_t secure_install() {
   CreateDirectoryW(folder.c_str(), nullptr);
   if (_wcsicmp(source.c_str(), target.c_str()) != 0 && !CopyFileW(source.c_str(), target.c_str(), FALSE)) result = 3;
   // Quoted, so a space in the path can never make Windows run a different program as SYSTEM.
-  const std::wstring command = L"\"" + target + L"\" " + kServiceFlag;
+  const std::wstring command = L"\"" + target + L"\" " + kServiceFlag + L" \"" + source + L"\"";
   if (result == 0 && !service) {
     service = CreateServiceW(manager, kServiceName, kDisplayName, SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
                              SERVICE_ERROR_NORMAL, command.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr);

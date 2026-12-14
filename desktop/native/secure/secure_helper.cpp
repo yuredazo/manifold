@@ -364,10 +364,30 @@ class Helper {
   std::atomic<bool> secure_{false};
 };
 
+std::wstring ImagePath(HANDLE process) {
+  wchar_t path[MAX_PATH * 2]{};
+  DWORD length = MAX_PATH * 2;
+  return QueryFullProcessImageNameW(process, 0, path, &length) ? std::wstring(path, length) : std::wstring();
+}
+
+bool FromHub(HANDLE pipe, DWORD session, const std::wstring& hub) {
+  ULONG client_session = 0;
+  ULONG process_id = 0;
+  if (hub.empty() || !GetNamedPipeClientSessionId(pipe, &client_session) || client_session != session || !GetNamedPipeClientProcessId(pipe, &process_id)) {
+    return false;
+  }
+  HANDLE client = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process_id);
+  if (!client) return false;
+  const std::wstring theirs = ImagePath(client);
+  CloseHandle(client);
+  return CompareStringOrdinal(theirs.c_str(), -1, hub.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
 }  // namespace
 
 extern "C" int32_t secure_helper_run(const char* version) {
   const DWORD session = OwnSession();
+  const std::wstring hub = HubArgument();
   auto helper = std::make_unique<Helper>(version ? version : "");
   std::thread capture([&helper] { helper->CaptureLoop(); });
   capture.detach();
@@ -378,8 +398,7 @@ extern "C" int32_t secure_helper_run(const char* version) {
       Sleep(kRetryMs);
       continue;
     }
-    ULONG client_session = 0;
-    if (WaitForClient(pipe) && GetNamedPipeClientSessionId(pipe, &client_session) && client_session == session) helper->Serve(pipe);
+    if (WaitForClient(pipe) && FromHub(pipe, session, hub)) helper->Serve(pipe);
     DisconnectNamedPipe(pipe);
     CloseHandle(pipe);
   }

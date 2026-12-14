@@ -26,6 +26,21 @@ const CF_UNICODETEXT: u32 = 13;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const FILE_SHARE_READ: u32 = 0x1;
 
+// Only administrators can change files under Program Files, so a program there can't have its exe or DLLs swapped by
+// another program the user runs. The elevated helpers trust the hub only from such a place.
+pub fn in_program_files() -> bool {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(folder) = (unsafe { SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KNOWN_FOLDER_FLAG(0), None) }) else { return false };
+    let root = unsafe { folder.to_string() }.unwrap_or_default();
+    unsafe { CoTaskMemFree(Some(folder.0 as *const c_void)) };
+    if root.is_empty() {
+        return false;
+    }
+    exe.to_string_lossy().to_lowercase().starts_with(&format!("{}\\", root.to_lowercase()))
+}
+
 // Every IPv4 address of an adapter that is up, without loopback, so a VPN such as Tailscale is listed too.
 pub fn local_addresses() -> Vec<Ipv4Addr> {
     let mut size = 16 * 1024u32;

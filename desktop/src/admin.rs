@@ -29,6 +29,9 @@ pub fn installed() -> bool {
 
 // Runs as administrator: from the elevated child the hub starts, or when an older hub is moved over.
 pub fn install() -> i32 {
+    if !system::in_program_files() {
+        return 2;
+    }
     if !system::create_task(TASK_NAME, HELPER_FLAG, "Lets Manifold control programs that run as administrator.") {
         return 1;
     }

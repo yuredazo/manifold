@@ -1,5 +1,6 @@
 #pragma once
 
+#include <shellapi.h>
 #include <windows.h>
 
 #include <cstdint>
@@ -85,6 +86,16 @@ inline bool Transfer(HANDLE pipe, void* bytes, DWORD size, bool write) {
   }
   CloseHandle(overlapped.hEvent);
   return ok;
+}
+
+// The service is installed as `"<copy>" --secure-service "<hub>"` and starts the helper as `"<copy>" --secure-helper "<hub>"`,
+// so the hub's path comes from a command line only administrators can set.
+inline std::wstring HubArgument() {
+  int count = 0;
+  LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count);
+  std::wstring hub = arguments && count >= 3 ? arguments[2] : L"";
+  LocalFree(arguments);
+  return hub;
 }
 
 inline bool WriteMessage(HANDLE pipe, Kind kind, const void* body, uint32_t size) {
