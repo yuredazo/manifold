@@ -60,7 +60,7 @@ const ICON_SIZES: [u32; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
 
 // Every size the shell asks for, as PNG entries in one .ico, drawn from the same white logo the window shows.
 fn write_icon(out: &Path) -> PathBuf {
-    let svg = std::fs::read("ui/logo.svg").unwrap();
+    let svg = std::fs::read("assets/logo.svg").unwrap();
     let tree = resvg::usvg::Tree::from_data(&svg, &resvg::usvg::Options::default()).unwrap();
     let images: Vec<Vec<u8>> = ICON_SIZES
         .iter()
@@ -96,7 +96,6 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         build_windows_parts();
     }
-    slint_build::compile("ui/app.slint").unwrap();
 }
 
 fn build_windows_parts() {
@@ -127,5 +126,5 @@ fn build_windows_parts() {
     println!("cargo:rerun-if-changed=native");
 
     embed_resource::compile(write_icon(&out), embed_resource::NONE).manifest_optional().unwrap();
-    println!("cargo:rerun-if-changed=ui/logo.svg");
+    println!("cargo:rerun-if-changed=assets/logo.svg");
 }

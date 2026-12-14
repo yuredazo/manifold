@@ -39,11 +39,6 @@ pub fn now_ms() -> i64 {
     START.elapsed().as_millis() as i64
 }
 
-pub fn local_clock() -> String {
-    let time = system::local_time();
-    format!("{:02}:{:02}", time.hour, time.minute)
-}
-
 fn local_timestamp() -> String {
     let time = system::local_time();
     format!(
@@ -74,12 +69,7 @@ pub enum Command {
     CancelPairing,
     DismissPairing,
     Discover(bool),
-    SetReceive(String, bool),
-    SetSend(String, bool),
-    SetSendCamera(String, bool),
-    SetSendSpout(String, bool),
-    SetControl(String, bool),
-    SetClipboard(String, bool),
+    Allow(String, Permission, bool),
     Unpair(String),
     Watch(String, String),
     StopWatching(String, String),
@@ -96,6 +86,16 @@ pub enum Command {
     SetSecureDesktop(bool),
     LookUpPublic,
     Quit,
+}
+
+#[derive(Clone, Copy)]
+pub enum Permission {
+    Receive,
+    Send,
+    Control,
+    Clipboard,
+    Cameras,
+    Senders,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -181,7 +181,6 @@ pub struct Snapshot {
     pub can_watch: usize,
     pub paused: bool,
     pub problem: Option<String>,
-    pub activity: Vec<String>,
     pub nearby: Vec<Nearby>,
     pub picker: Option<Vec<Shareable>>,
     pub public_address: PublicAddress,
@@ -189,6 +188,7 @@ pub struct Snapshot {
     pub offer_cameras: bool,
     pub close_to_tray: bool,
     pub autostart: bool,
+    pub in_program_files: bool,
     pub admin_input: bool,
     pub admin_busy: bool,
     // Some(on) when switching to `on` failed.
@@ -198,8 +198,6 @@ pub struct Snapshot {
     pub secure_outdated: bool,
     // Some(on) when switching to `on` failed.
     pub secure_failed: Option<bool>,
-    // Bumped when a UAC prompt or the lock screen goes away, which leaves the window to be painted again whole.
-    pub repaint: u32,
 }
 
 struct Listening {
@@ -228,6 +226,7 @@ pub struct Hub {
     picker: Option<Vec<Shareable>>,
     public_address: PublicAddress,
     autostart: bool,
+    in_program_files: bool,
     admin_input: bool,
     admin_busy: bool,
     admin_failed: Option<bool>,
@@ -235,8 +234,6 @@ pub struct Hub {
     secure_busy: bool,
     secure_failed: Option<bool>,
     ticks: u64,
-    desktop_away: bool,
-    repaint: u32,
     redial_now: bool,
     dirty: bool,
     quit: bool,
@@ -278,15 +275,14 @@ impl Hub {
             picker: None,
             public_address: PublicAddress::Unknown,
             autostart: system::autostart_enabled(),
+            in_program_files: system::in_program_files(),
             admin_input,
             admin_busy: false,
             admin_failed: None,
-            secure_desktop: secure_installed(),
+            secure_desktop: crate::secure::installed(),
             secure_busy: false,
             secure_failed: None,
             ticks: 0,
-            desktop_away: false,
-            repaint: 0,
             redial_now: false,
             dirty: true,
             quit: false,
@@ -371,7 +367,7 @@ impl Hub {
             Input::Rumble { device_key, stream_id, pad, large, small } => self.sharing.on_rumble(&device_key, stream_id, pad, large, small, &mut self.endpoint),
             Input::SecureDesktopChanged { on, done } => {
                 self.secure_busy = false;
-                self.secure_desktop = secure_installed();
+                self.secure_desktop = crate::secure::installed();
                 self.secure_failed = (!done).then_some(on);
                 self.dirty = true;
             }
@@ -440,12 +436,18 @@ impl Hub {
                     self.discovery.stop()
                 }
             }
-            Command::SetReceive(key, on) => self.update_device(&key, |device| Device { receive: on, ..device.clone() }),
-            Command::SetSend(key, on) => self.update_device(&key, |device| Device { send: on, ..device.clone() }),
-            Command::SetSendCamera(key, on) => self.update_device(&key, |device| Device { send_camera: on, ..device.clone() }),
-            Command::SetSendSpout(key, on) => self.update_device(&key, |device| Device { send_spout: on, ..device.clone() }),
-            Command::SetControl(key, on) => self.update_device(&key, |device| Device { control: on, ..device.clone() }),
-            Command::SetClipboard(key, on) => self.update_device(&key, |device| Device { clipboard: on, ..device.clone() }),
+            Command::Allow(key, permission, on) => self.update_device(&key, |device| {
+                let mut device = device.clone();
+                *match permission {
+                    Permission::Receive => &mut device.receive,
+                    Permission::Send => &mut device.send,
+                    Permission::Control => &mut device.control,
+                    Permission::Clipboard => &mut device.clipboard,
+                    Permission::Cameras => &mut device.send_camera,
+                    Permission::Senders => &mut device.send_spout,
+                } = on;
+                device
+            }),
             Command::Unpair(key) => {
                 self.sharing.drop_device(&key, &self.endpoint);
                 self.watching.stop_where(&mut self.endpoint, |session| session.device_key == key);
@@ -623,12 +625,6 @@ impl Hub {
     }
 
     fn tick(&mut self) {
-        let away = system::secure_desktop_up();
-        if self.desktop_away && !away {
-            self.repaint = self.repaint.wrapping_add(1);
-            self.dirty = true;
-        }
-        self.desktop_away = away;
         self.endpoint.tick();
         let now = now_ms();
         self.sharing.tick(now, &self.endpoint);
@@ -880,13 +876,6 @@ impl Hub {
             pads_need_driver: self.sharing.pads_need_driver(),
             paused: self.sharing.paused,
             problem: self.sharing.problem.clone(),
-            activity: self
-                .sharing
-                .activity
-                .iter()
-                .take(6)
-                .map(|entry| format!("{}  {} {} watching {}", entry.time, entry.device, if entry.started { "started" } else { "stopped" }, entry.feed))
-                .collect(),
             nearby: {
                 let known: Vec<String> = book.iter().map(|device| device.fingerprint().chars().take(16).collect()).collect();
                 self.discovery.current(now).into_iter().filter(|found| !known.contains(&found.id)).collect()
@@ -897,24 +886,16 @@ impl Hub {
             offer_cameras: self.settings.offer_cameras,
             close_to_tray: self.settings.close_to_tray,
             autostart: self.autostart,
+            in_program_files: self.in_program_files,
             admin_input: self.admin_input,
             admin_busy: self.admin_busy,
             admin_failed: self.admin_failed,
             secure_desktop: self.secure_desktop,
             secure_busy: self.secure_busy,
-            secure_outdated: self.secure_desktop && secure_outdated(),
+            secure_outdated: self.secure_desktop && crate::secure::outdated(),
             secure_failed: self.secure_failed,
-            repaint: self.repaint,
         }
     }
-}
-
-fn secure_installed() -> bool {
-    crate::secure::installed()
-}
-
-fn secure_outdated() -> bool {
-    crate::secure::outdated()
 }
 
 fn own_addresses() -> Vec<String> {
@@ -950,6 +931,7 @@ fn share_detail(window: &crate::sharing::SharedWindow) -> String {
         ShareKind::Camera => vec!["Camera".into()],
         ShareKind::Spout => vec!["Spout".into()],
         ShareKind::Lantern => vec!["Lantern".into()],
+        ShareKind::Window if window.process.is_empty() => vec![],
         ShareKind::Window => vec![window.process.clone()],
     };
     if window.sound_only {

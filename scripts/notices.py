@@ -9,8 +9,6 @@ import subprocess
 import sys
 
 LICENCE_PREFIXES = ("license", "licence", "copying", "notice", "copyright")
-# Slint is offered under three licences; the hub takes the royalty-free one, whose terms are credited in Settings.
-SLINT_TERMS = "Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0, https://slint.dev/terms-and-conditions#royalty-free"
 
 
 def linked_crates():
@@ -37,7 +35,7 @@ def main(output):
         if package is None or package["source"] is None:
             continue
         crate = f"{name} {version}"
-        licence = SLINT_TERMS if "slint" in name else (package.get("license") or "see the source")
+        licence = package.get("license") or "see the source"
         folder = pathlib.Path(package["manifest_path"]).parent
         files = sorted(path for path in folder.iterdir() if path.is_file() and path.name.lower().startswith(LICENCE_PREFIXES))
         if not files:

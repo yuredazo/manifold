@@ -1,6 +1,6 @@
 # Manifold hub for Windows
 
-The Windows hub pairs with Manifold hubs on Android phones. It plays the feeds a paired device shares, each in its own window, and shares windows, displays, cameras, and Spout and Lantern senders of this PC. It is one Rust executable with a [Slint](https://slint.dev) interface.
+The Windows hub pairs with Manifold hubs on Android phones. It plays the feeds a paired device shares, each in its own window, and shares windows, displays, cameras, and Spout and Lantern senders of this PC. It is one Rust executable with an [iced](https://iced.rs) interface.
 
 ## Requirements
 

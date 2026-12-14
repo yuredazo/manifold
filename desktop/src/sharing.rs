@@ -1,5 +1,5 @@
 use crate::capture::{Capture, ListPurpose, ShareKind, Shareable, StartRequest};
-use crate::hub::{Input as HubInput, local_clock, now_ns};
+use crate::hub::{Input as HubInput, now_ns};
 use crate::remote::{RemoteInput, Target};
 use manifold_protocol::clipboard::{self, Assembler};
 use manifold_protocol::control::{
@@ -24,9 +24,8 @@ const FLOOR_BITRATE_KBPS: u32 = 200;
 const CHECK_EVERY_MS: i64 = 2000;
 const MAX_SAVED_SHARES: usize = 32;
 const MAX_SAVED_TEXT: usize = 512;
-const MAX_ACTIVITY: usize = 30;
 
-pub const SHARE_FRAME_RATES: [i32; 4] = [24, DEFAULT_FPS as i32, 45, 60];
+pub const SHARE_FRAME_RATES: [i32; 3] = [24, DEFAULT_FPS as i32, 60];
 
 pub struct Watcher {
     pub device_key: String,
@@ -280,26 +279,16 @@ pub struct ShareOptions {
     pub frame_rate: i32,
 }
 
-#[derive(Clone)]
-pub struct ActivityEntry {
-    pub time: String,
-    pub device: String,
-    pub feed: String,
-    pub started: bool,
-}
-
 pub struct Sharing {
     pub shared: Vec<SharedWindow>,
     pub paused: bool,
     pub offer_cameras: bool,
     pub problem: Option<String>,
-    pub activity: Vec<ActivityEntry>,
     capture: Capture,
     save: Box<dyn FnMut(&str) + Send>,
     last_check: i64,
     checking: bool,
     checked_kinds: Vec<ShareKind>,
-    watched: HashSet<(String, String)>,
     remote: RemoteInput,
     told_captured: HashMap<(String, u16), bool>,
     clipboard: ClipboardSync,
@@ -314,13 +303,11 @@ impl Sharing {
             paused: false,
             offer_cameras: false,
             problem: None,
-            activity: Vec::new(),
             capture,
             save: Box::new(save),
             last_check: -CHECK_EVERY_MS,
             checking: false,
             checked_kinds: Vec::new(),
-            watched: HashSet::new(),
             remote: RemoteInput::new(rumbles),
             told_captured: HashMap::new(),
             clipboard: ClipboardSync::default(),
@@ -331,18 +318,6 @@ impl Sharing {
 
     fn touched(&mut self, endpoint: &Endpoint) {
         self.changed = true;
-        let now: HashSet<(String, String)> =
-            self.shared.iter().flat_map(|window| window.watchers.iter().map(|watcher| (watcher.device_key.clone(), window.feed_name.clone()))).collect();
-        let name = |key: &str| endpoint.book().find(key).map(|device| device.name.clone()).unwrap_or_else(|| "A device".into());
-        let started: Vec<(String, String)> = now.difference(&self.watched).cloned().collect();
-        let stopped: Vec<(String, String)> = self.watched.difference(&now).cloned().collect();
-        for (key, feed) in started {
-            self.record(name(&key), feed, true);
-        }
-        for (key, feed) in stopped {
-            self.record(name(&key), feed, false);
-        }
-        self.watched = now;
         self.sync_remote(endpoint);
     }
 
@@ -475,11 +450,6 @@ impl Sharing {
             }
         }
         out
-    }
-
-    fn record(&mut self, device: String, feed: String, started: bool) {
-        self.activity.insert(0, ActivityEntry { time: local_clock(), device, feed, started });
-        self.activity.truncate(MAX_ACTIVITY);
     }
 
     fn allowed(window: &SharedWindow, device: &Device) -> bool {

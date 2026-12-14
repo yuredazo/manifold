@@ -1,0 +1,528 @@
+mod devices;
+mod icons;
+mod motion;
+mod picker;
+mod settings;
+mod share;
+mod sheets;
+mod theme;
+mod watch;
+mod widgets;
+
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use iced::futures::channel::mpsc;
+use iced::widget::{Space, column, container, mouse_area, row, stack};
+use iced::{Alignment, Element, Length, Padding, Size, Subscription, Task, Theme, keyboard, window};
+use manifold_protocol::stream::StreamProfile;
+
+use crate::capture::Shareable;
+use crate::hub::{Command, Input, Pairing, Permission, Snapshot};
+
+const WINDOW_SIZE: Size = Size::new(380.0, 600.0);
+const OUTFIT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/Outfit-Regular.ttf");
+const OUTFIT_MEDIUM: &[u8] = include_bytes!("../../assets/fonts/Outfit-Medium.ttf");
+const OUTFIT_SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/Outfit-SemiBold.ttf");
+const BAR_HEIGHT: f32 = 48.0;
+const PILL_HEIGHT: f32 = 44.0;
+const FLOAT_INSET: f32 = 12.0;
+
+pub enum Event {
+    Snapshot(Arc<Snapshot>),
+    Show,
+    Quit,
+}
+
+static EVENTS: Mutex<Option<mpsc::UnboundedReceiver<Event>>> = Mutex::new(None);
+
+fn incoming() -> mpsc::UnboundedReceiver<Event> {
+    EVENTS.lock().unwrap_or_else(PoisonError::into_inner).take().unwrap_or_else(|| mpsc::unbounded().1)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Watch,
+    Share,
+    Devices,
+}
+
+#[derive(Clone, PartialEq)]
+enum Sheet {
+    Pair,
+    PairAddress,
+    Address,
+    Delay,
+    Unpair(String),
+}
+
+#[derive(Clone, PartialEq)]
+enum Place {
+    Tab(Page),
+    Screen(Screen),
+}
+
+impl Place {
+    fn key(&self) -> usize {
+        match self {
+            Place::Tab(page) => *page as usize,
+            Place::Screen(Screen::Device(_)) => 3,
+            Place::Screen(Screen::Picker) => 4,
+            Place::Screen(Screen::Settings) => 5,
+            Place::Screen(Screen::Acknowledgements) => 6,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq)]
+enum Screen {
+    Device(String),
+    Picker,
+    Settings,
+    Acknowledgements,
+}
+
+#[derive(Clone)]
+enum Message {
+    Hub(Arc<Snapshot>),
+    Show,
+    Quit,
+    Opened(u64),
+    Close,
+    Drag,
+    Minimize,
+    Page(usize),
+    Open(Sheet),
+    OpenScreen(Screen),
+    Back,
+    PageGone(u64),
+    Escape,
+    PairFromWatch,
+    OpenPicker,
+    LookAgain,
+    Pick(usize),
+    SetChoice(picker::Choice, bool),
+    FrameRate(i32),
+    ShareChosen,
+    OpenUrl(&'static str),
+    OpenNotices,
+    Set(settings::Setting, bool),
+    Listen(bool),
+    Watch(String, String),
+    StopWatching(String, String),
+    Unshare(String),
+    Pause(bool),
+    StopControl(String),
+    DismissProblem,
+    CloseSheet,
+    SheetGone,
+    Typed(String),
+    PairWith(String),
+    OpenPairing,
+    ClosePairing,
+    ConfirmPairing(bool),
+    CancelPairing,
+    DismissPairing,
+    Copy(String),
+    LookUpPublic,
+    SetProfile(StreamProfile),
+    Allow(String, Permission, bool),
+    Unpair(String),
+}
+
+pub struct Body<'a> {
+    content: Element<'a, Message>,
+    centered: bool,
+    action: Option<Element<'a, Message>>,
+    pill: Option<Element<'a, Message>>,
+}
+
+impl<'a> Body<'a> {
+    fn list(content: Element<'a, Message>) -> Self {
+        Self { content, centered: false, action: None, pill: None }
+    }
+
+    fn centered(content: Element<'a, Message>) -> Self {
+        Self { content, centered: true, action: None, pill: None }
+    }
+
+    fn action(mut self, action: Element<'a, Message>) -> Self {
+        self.action = Some(action);
+        self
+    }
+
+    fn pill(mut self, pill: Element<'a, Message>) -> Self {
+        self.pill = Some(pill);
+        self
+    }
+}
+
+struct App {
+    out: Sender<Input>,
+    started_hidden: bool,
+    snapshot: Option<Arc<Snapshot>>,
+    page: Page,
+    screen: Option<Screen>,
+    leaving: Option<(Place, u64)>,
+    forward: bool,
+    turns: u64,
+    picked: Option<Shareable>,
+    // The last list the picker received, shown while it looks again so the screen keeps its shape.
+    listed: Option<Vec<Shareable>>,
+    choices: picker::Choices,
+    sheet: Option<Sheet>,
+    sheet_open: bool,
+    typed: String,
+    // The last pairing state shown, kept so the dialog keeps its words while it fades out.
+    pairing: Pairing,
+}
+
+pub fn run(hidden: bool, out: Sender<Input>, events: mpsc::UnboundedReceiver<Event>) -> iced::Result {
+    *EVENTS.lock().unwrap_or_else(PoisonError::into_inner) = Some(events);
+    iced::application(move || App::boot(hidden, out.clone()), App::update, App::view)
+        .title("Manifold")
+        .theme(Theme::Dark)
+        .style(|_app, _theme| iced::theme::Style { background_color: theme::ZINC_950, text_color: theme::ZINC_50 })
+        .window(window::Settings {
+            size: WINDOW_SIZE,
+            position: window::Position::Centered,
+            resizable: false,
+            visible: !hidden,
+            exit_on_close_request: false,
+            decorations: false,
+            platform_specific: window::settings::PlatformSpecific {
+                undecorated_shadow: true,
+                corner_preference: window::settings::platform::CornerPreference::Round,
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .font(OUTFIT_REGULAR)
+        .font(OUTFIT_MEDIUM)
+        .font(OUTFIT_SEMIBOLD)
+        .default_font(theme::FONT_REGULAR)
+        .subscription(|_app| {
+            Subscription::batch([
+                window::close_requests().map(|_id| Message::Close),
+                keyboard::listen().filter_map(|event| match event {
+                    keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. } => Some(Message::Escape),
+                    _ => None,
+                }),
+                Subscription::run(incoming).map(|event| match event {
+                    Event::Snapshot(snapshot) => Message::Hub(snapshot),
+                    Event::Show => Message::Show,
+                    Event::Quit => Message::Quit,
+                }),
+            ])
+        })
+        .run()
+}
+
+impl App {
+    fn boot(started_hidden: bool, out: Sender<Input>) -> (Self, Task<Message>) {
+        let app = Self { out, started_hidden, snapshot: None, page: Page::Watch, screen: None, leaving: None, forward: true, turns: 0, picked: None, listed: None, choices: picker::Choices::default(), sheet: None, sheet_open: false, typed: String::new(), pairing: Pairing::None };
+        (app, window::latest().and_then(window::raw_id::<Message>).map(Message::Opened))
+    }
+
+    fn send(&self, command: Command) {
+        let _ = self.out.send(Input::Command(command));
+    }
+
+    fn place(&self) -> Place {
+        self.screen.clone().map_or(Place::Tab(self.page), Place::Screen)
+    }
+
+    fn update(&mut self, message: Message) -> Task<Message> {
+        let before = self.place();
+        let task = self.handle(message);
+        let after = self.place();
+        if before != after {
+            self.turns += 1;
+            self.forward = after.key() > before.key();
+            self.leaving = Some((before, self.turns));
+        }
+        task
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Hub(snapshot) => {
+                if snapshot.pairing != Pairing::None {
+                    self.pairing = snapshot.pairing.clone();
+                }
+                if let Some(list) = &snapshot.picker {
+                    self.listed = Some(list.clone());
+                }
+                if let Some(Screen::Device(key)) = &self.screen
+                    && !snapshot.devices.iter().any(|device| &device.key == key)
+                {
+                    self.screen = None;
+                }
+                self.snapshot = Some(snapshot);
+            }
+            Message::Opened(raw) => crate::set_window_icon(raw),
+            Message::Show => {
+                return window::latest().and_then(|id| window::set_mode(id, window::Mode::Windowed).chain(window::minimize(id, false)).chain(window::gain_focus(id)));
+            }
+            Message::Close => {
+                let to_tray = self.started_hidden || self.snapshot.as_ref().is_some_and(|snapshot| snapshot.close_to_tray);
+                if to_tray {
+                    return window::latest().and_then(|id| window::set_mode(id, window::Mode::Hidden));
+                }
+                return self.quit();
+            }
+            Message::Quit => return self.quit(),
+            Message::Drag => return window::latest().and_then(window::drag),
+            Message::Minimize => return window::latest().and_then(|id| window::minimize(id, true)),
+            Message::Page(index) => {
+                self.page = [Page::Watch, Page::Share, Page::Devices][index];
+            }
+            Message::Open(sheet) => return self.open(sheet),
+            Message::OpenScreen(screen) => self.screen = Some(screen),
+            Message::Back => self.back(),
+            Message::PageGone(turn) => {
+                if self.leaving.as_ref().is_some_and(|(_, leaving)| *leaving == turn) {
+                    self.leaving = None;
+                }
+            }
+            Message::Escape => {
+                if self.sheet_open {
+                    self.close_sheet();
+                } else if !self.pairing_active() {
+                    self.back();
+                }
+            }
+            Message::PairFromWatch => {
+                self.page = Page::Devices;
+                return self.open(Sheet::Pair);
+            }
+            Message::CloseSheet => self.close_sheet(),
+            Message::SheetGone => {
+                if !self.sheet_open {
+                    self.sheet = None;
+                }
+                if !self.pairing_active() {
+                    self.pairing = Pairing::None;
+                }
+            }
+            Message::Typed(typed) => self.typed = typed,
+            Message::PairWith(address) => {
+                let address = address.trim().to_string();
+                if !address.is_empty() {
+                    self.close_sheet();
+                    self.send(Command::Pair(address));
+                }
+            }
+            Message::OpenPairing => self.send(Command::OpenPairing),
+            Message::ClosePairing => self.send(Command::ClosePairing),
+            Message::ConfirmPairing(accept) => self.send(Command::ConfirmPairing(accept)),
+            Message::CancelPairing => self.send(Command::CancelPairing),
+            Message::DismissPairing => self.send(Command::DismissPairing),
+            Message::Copy(value) => crate::system::copy_text(&value),
+            Message::LookUpPublic => self.send(Command::LookUpPublic),
+            Message::SetProfile(profile) => {
+                self.send(Command::SetProfile(profile));
+                self.close_sheet();
+            }
+            Message::Allow(key, permission, on) => self.send(Command::Allow(key, permission, on)),
+            Message::Unpair(key) => {
+                self.send(Command::Unpair(key));
+                self.close_sheet();
+                self.screen = None;
+            }
+            Message::OpenPicker => {
+                self.picked = None;
+                self.listed = None;
+                self.screen = Some(Screen::Picker);
+                self.send(Command::ListShareable);
+            }
+            Message::LookAgain => self.send(Command::ListShareable),
+            Message::Pick(index) => self.picked = self.listed.as_ref().and_then(|list| list.get(index).cloned()),
+            Message::SetChoice(choice, on) => self.choices.set(choice, on),
+            Message::FrameRate(rate) => self.choices.set_frame_rate(rate),
+            Message::ShareChosen => {
+                if let Some(picked) = self.picked.take().filter(|picked| self.listed.as_ref().is_some_and(|list| list.iter().any(|choice| picker::same(choice, picked)))) {
+                    let options = self.choices.options(picked.kind);
+                    self.send(Command::Share(picked, options));
+                    self.screen = None;
+                    self.page = Page::Share;
+                }
+            }
+            Message::OpenUrl(url) => crate::system::open_url(url),
+            Message::OpenNotices => {
+                if let Some(notices) = settings::notices_file() {
+                    crate::system::open_url(&notices.display().to_string());
+                }
+            }
+            Message::Set(setting, on) => self.send(match setting {
+                settings::Setting::Autostart => Command::SetAutostart(on),
+                settings::Setting::Tray => Command::SetCloseToTray(on),
+                settings::Setting::AdminInput => Command::SetAdminInput(on),
+                settings::Setting::SecureDesktop => Command::SetSecureDesktop(on),
+                settings::Setting::Cameras => Command::SetOfferCameras(on),
+            }),
+            Message::Listen(on) => self.send(Command::Listen(on)),
+            Message::Watch(device, feed) => self.send(Command::Watch(device, feed)),
+            Message::StopWatching(device, feed) => self.send(Command::StopWatching(device, feed)),
+            Message::Unshare(feed) => self.send(Command::Unshare(feed)),
+            Message::Pause(paused) => self.send(Command::Pause(paused)),
+            Message::StopControl(device) => self.send(Command::Allow(device, Permission::Control, false)),
+            Message::DismissProblem => self.send(Command::DismissProblem),
+        }
+        Task::none()
+    }
+
+    fn back(&mut self) {
+        self.screen = match self.screen {
+            Some(Screen::Acknowledgements) => Some(Screen::Settings),
+            _ => None,
+        };
+    }
+
+    fn pairing_active(&self) -> bool {
+        self.snapshot.as_ref().is_some_and(|snapshot| snapshot.pairing != Pairing::None)
+    }
+
+    fn open(&mut self, sheet: Sheet) -> Task<Message> {
+        let finding = matches!(sheet, Sheet::Pair | Sheet::PairAddress);
+        if finding && !matches!(self.sheet, Some(Sheet::Pair | Sheet::PairAddress)) {
+            self.send(Command::Discover(true));
+        }
+        let focus = sheet == Sheet::PairAddress;
+        self.sheet = Some(sheet);
+        self.sheet_open = true;
+        if focus { iced::widget::operation::focus(sheets::ADDRESS_FIELD) } else { Task::none() }
+    }
+
+    fn close_sheet(&mut self) {
+        if matches!(self.sheet, Some(Sheet::Pair | Sheet::PairAddress)) && self.sheet_open {
+            self.send(Command::Discover(false));
+        }
+        self.sheet_open = false;
+    }
+
+    fn modal<'a>(&'a self, snapshot: &'a Snapshot) -> Element<'a, Message> {
+        if self.pairing != Pairing::None {
+            let (dialog, dismiss) = sheets::pairing(&self.pairing);
+            return motion::modal_host(Some(dialog), self.pairing_active(), dismiss, Message::SheetGone);
+        }
+        let dialog = self.sheet.as_ref().and_then(|sheet| sheets::sheet(sheet, snapshot, &self.typed));
+        motion::modal_host(dialog, self.sheet_open, Some(Message::CloseSheet), Message::SheetGone)
+    }
+
+    fn quit(&self) -> Task<Message> {
+        crate::tray::remove();
+        self.send(Command::Quit);
+        iced::exit()
+    }
+
+    fn title_bar(&self) -> Element<'_, Message> {
+        let mark = widgets::icon(icons::MARK, 20.0, theme::ZINC_50);
+        let bar = row![
+            mark,
+            Space::new().width(Length::Fill),
+            widgets::window_button(icons::SETTINGS, theme::WINDOW_CONTROL, theme::WINDOW_CONTROL_HOVER, Message::OpenScreen(Screen::Settings)),
+            widgets::window_button(icons::MINUS, theme::WINDOW_CONTROL, theme::WINDOW_CONTROL_HOVER, Message::Minimize),
+            widgets::window_button(icons::X, theme::CLOSE, theme::CLOSE_HOVER, Message::Close),
+        ]
+        .spacing(2)
+        .align_y(Alignment::Center);
+        mouse_area(container(bar).height(44).padding(Padding { top: 0.0, right: 6.0, bottom: 0.0, left: 14.0 }).center_y(44)).on_press(Message::Drag).into()
+    }
+
+    fn back_bar<'a>(&self, title: impl Into<String>) -> Element<'a, Message> {
+        let bar = row![
+            widgets::icon_button(icons::ARROW_LEFT, Message::Back),
+            container(widgets::line(title, 16.0, theme::FONT_SEMIBOLD, theme::ZINC_50)).width(Length::Fill),
+            widgets::window_button(icons::MINUS, theme::WINDOW_CONTROL, theme::WINDOW_CONTROL_HOVER, Message::Minimize),
+            widgets::window_button(icons::X, theme::CLOSE, theme::CLOSE_HOVER, Message::Close),
+        ]
+        .spacing(4)
+        .align_y(Alignment::Center);
+        mouse_area(container(bar).height(44).padding([0, 6]).center_y(44)).on_press(Message::Drag).into()
+    }
+
+    fn screen<'a>(&'a self, screen: &Screen, snapshot: &'a Snapshot) -> Option<(String, Body<'a>)> {
+        match screen {
+            Screen::Device(key) => {
+                let device = snapshot.devices.iter().find(|device| &device.key == key)?;
+                Some((device.name.clone(), devices::device(device)))
+            }
+            Screen::Picker => Some(("Share".into(), picker::view(snapshot, self.listed.as_deref(), self.picked.as_ref(), &self.choices))),
+            Screen::Settings => Some(("Settings".into(), settings::view(snapshot))),
+            Screen::Acknowledgements => Some(("Acknowledgements".into(), settings::acknowledgements())),
+        }
+    }
+
+    fn tab_bar(&self) -> Element<'_, Message> {
+        let labels = ["Watch", "Share", "Devices"]
+            .into_iter()
+            .map(|title| container(widgets::label(title, 14.0, theme::FONT_MEDIUM, theme::TEXT_SECONDARY)).center(Length::Fill).into())
+            .collect();
+        let active = match self.page {
+            Page::Watch => 0,
+            Page::Share => 1,
+            Page::Devices => 2,
+        };
+        container(motion::tabs(labels, active, Message::Page)).height(BAR_HEIGHT).padding(6).style(theme::bar).into()
+    }
+
+    fn tab_content<'a>(&'a self, page: Page, snapshot: &'a Snapshot) -> Element<'a, Message> {
+        let (title, body) = match page {
+            Page::Watch => ("Watch", watch::view(snapshot)),
+            Page::Share => ("Share", share::view(snapshot)),
+            Page::Devices => ("Devices", devices::view(snapshot)),
+        };
+        let reserved = FLOAT_INSET + BAR_HEIGHT + body.pill.as_ref().map_or(0.0, |_| PILL_HEIGHT + FLOAT_INSET);
+        let heading = widgets::page_title(title, body.action);
+        let content: Element<'_, Message> = if body.centered {
+            let middle = container(body.content).center(Length::Fill).padding(Padding { bottom: reserved, ..Padding::ZERO });
+            stack![column![heading], middle].into()
+        } else {
+            let list = column![heading, container(body.content).padding(Padding { top: 0.0, right: 8.0, bottom: reserved + 8.0, left: 8.0 })];
+            theme::clean_scroll(list).height(Length::Fill).into()
+        };
+        stack![content, pill_layer(body.pill, BAR_HEIGHT + FLOAT_INSET)].into()
+    }
+
+    fn tab_bar_layer(&self) -> Element<'_, Message> {
+        container(column![Space::new().height(Length::Fill), self.tab_bar()]).padding(FLOAT_INSET).width(Length::Fill).height(Length::Fill).into()
+    }
+
+    fn place_view<'a>(&'a self, place: &Place, snapshot: &'a Snapshot, chrome: bool) -> Element<'a, Message> {
+        match place {
+            Place::Tab(page) if chrome => stack![column![self.title_bar(), self.tab_content(*page, snapshot)], self.tab_bar_layer()].into(),
+            Place::Tab(page) => self.tab_content(*page, snapshot),
+            Place::Screen(screen) => {
+                let Some((title, body)) = self.screen(screen, snapshot) else { return Space::new().width(Length::Fill).height(Length::Fill).into() };
+                let reserved = body.pill.as_ref().map_or(0.0, |_| PILL_HEIGHT + FLOAT_INSET);
+                let content = theme::clean_scroll(container(body.content).padding(Padding { top: 0.0, right: 8.0, bottom: reserved + 8.0, left: 8.0 })).height(Length::Fill);
+                column![self.back_bar(title), stack![content, pill_layer(body.pill, 0.0)]].into()
+            }
+        }
+    }
+
+    fn view(&self) -> Element<'_, Message> {
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return Space::new().width(Length::Fill).height(Length::Fill).into();
+        };
+        let current = self.place();
+        let still_chrome = matches!(current, Place::Tab(_)) && self.leaving.as_ref().is_none_or(|(place, _)| matches!(place, Place::Tab(_)));
+        let leaving: Element<'_, Message> = match &self.leaving {
+            Some((place, turn)) => motion::leaving(self.place_view(place, snapshot, !still_chrome), place.key(), self.forward, Message::PageGone(*turn)),
+            None => Space::new().width(Length::Fill).height(Length::Fill).into(),
+        };
+        let entering = motion::page(self.place_view(&current, snapshot, !still_chrome), current.key(), self.forward, self.leaving.is_some());
+        if still_chrome {
+            return stack![column![self.title_bar(), stack![leaving, entering]], self.tab_bar_layer(), self.modal(snapshot)].into();
+        }
+        stack![stack![leaving, entering], self.modal(snapshot)].into()
+    }
+}
+
+// The page's floating button belongs to the page, so it arrives and leaves with it instead of popping in over the switch.
+fn pill_layer<'a>(pill: Option<Element<'a, Message>>, below: f32) -> Element<'a, Message> {
+    let Some(pill) = pill else { return Space::new().into() };
+    let padding = Padding { top: FLOAT_INSET, right: FLOAT_INSET, bottom: FLOAT_INSET + below, left: FLOAT_INSET };
+    container(column![Space::new().height(Length::Fill), pill]).padding(padding).width(Length::Fill).height(Length::Fill).into()
+}

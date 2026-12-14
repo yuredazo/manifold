@@ -103,18 +103,6 @@ pub fn local_time() -> LocalTime {
     }
 }
 
-// A UAC prompt or the lock screen is the input desktop then, and nothing but SYSTEM may open it.
-pub fn secure_desktop_up() -> bool {
-    use windows::Win32::System::StationsAndDesktops::{CloseDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS, GetUserObjectInformationW, OpenInputDesktop, UOI_NAME};
-    let Ok(desktop) = (unsafe { OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) }) else { return true };
-    let mut name = [0u16; 64];
-    let mut needed = 0;
-    let read = unsafe { GetUserObjectInformationW(windows::Win32::Foundation::HANDLE(desktop.0), UOI_NAME, Some(name.as_mut_ptr().cast()), (name.len() * 2) as u32, Some(&mut needed)) };
-    let _ = unsafe { CloseDesktop(desktop) };
-    let length = name.iter().position(|unit| *unit == 0).unwrap_or(name.len());
-    read.is_ok() && !String::from_utf16_lossy(&name[..length]).eq_ignore_ascii_case("Default")
-}
-
 pub fn window_alive(handle: i64) -> bool {
     unsafe { IsWindow(Some(HWND(handle as isize as *mut c_void))) }.as_bool()
 }

@@ -50,7 +50,7 @@ The code is in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/`, one package
 | `desktop/src/sharing.rs` | Offers windows, displays, cameras, and Spout and Lantern senders, and finds a saved share again. |
 | `desktop/src/watching.rs`, `desktop/src/player` | Rebuild frames and play each feed in its own window. |
 | `desktop/src/remote` | Applies a phone's mouse, keyboard and controller input. |
-| `desktop/src/ui.rs`, `desktop/ui` | The Slint window. |
+| `desktop/src/view`, `desktop/assets` | The window, drawn with iced, and its fonts and icons. |
 | `desktop/native` | C++ capture, GPU color conversion and Media Foundation encoding. |
 
 Everything that reaches the network thread arrives on one channel: datagrams, window commands, encoded frames and address lookups. Only that thread touches the `Endpoint`.
