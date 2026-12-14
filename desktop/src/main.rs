@@ -4,6 +4,7 @@ mod admin;
 mod capture;
 mod discovery;
 mod hub;
+mod instance;
 mod player;
 mod remote;
 mod secure;
@@ -17,11 +18,10 @@ mod watching;
 use hub::{Command, Hub, Input};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{ICON_BIG, ICON_SMALL, LoadIconW, SendMessageW, WM_SETICON};
-use windows::core::{PCWSTR, w};
+use windows::core::PCWSTR;
 
 // A hub started hidden has no window to bring back but the tray icon, so it always has one.
 static STARTED_HIDDEN: AtomicBool = AtomicBool::new(false);
@@ -51,7 +51,7 @@ fn leave_elevation(hidden: bool) -> bool {
     system::start_as_user(if hidden { system::HIDDEN_FLAG } else { "" })
 }
 
-fn run(hidden: bool) {
+fn run(hidden: bool, instance: instance::Instance) {
     // wgpu otherwise loads the Vulkan driver beside Direct3D 12, about 90 MB more for the same window.
     // Set before any other thread starts, which is what makes set_var sound.
     if std::env::var_os("WGPU_BACKEND").is_none() {
@@ -65,6 +65,10 @@ fn run(hidden: bool) {
         let _ = publish.unbounded_send(view::Event::Snapshot(std::sync::Arc::new(snapshot)));
     });
     let network = std::thread::Builder::new().name("network".into()).spawn(move || hub.run()).expect("network thread");
+    let woken = events.clone();
+    instance.on_wake(move || {
+        let _ = woken.unbounded_send(view::Event::Show);
+    });
     let (show, exit, pause) = (events.clone(), events, out.clone());
     tray::start(tray::Actions {
         show: Box::new(move || {
@@ -93,12 +97,7 @@ fn main() {
         return;
     }
     // Two hubs would fight over the UDP port and the identity file, so a second launch only brings up the first.
-    // The handle stays open for the life of the process.
-    let _single = unsafe { CreateMutexW(None, true, w!("Local\\dev.mkzk.manifold.hub")) };
-    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
-        tray::show_running_hub();
-        return;
-    }
+    let Some(instance) = instance::Instance::acquire() else { return };
     STARTED_HIDDEN.store(hidden, Ordering::Relaxed);
-    run(hidden);
+    run(hidden, instance);
 }

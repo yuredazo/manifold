@@ -6,10 +6,8 @@ use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DEL
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
-// A hidden window that is never shown: it owns the tray icon, and a second launch finds it by class to bring this one up.
 const CLASS: PCWSTR = w!("ManifoldHubTray");
 const WM_TRAY: u32 = WM_APP + 1;
-const WM_SHOW: u32 = WM_APP + 2;
 const WM_SYNC: u32 = WM_APP + 3;
 const SHOW_ITEM: usize = 1;
 const PAUSE_ITEM: usize = 2;
@@ -88,11 +86,6 @@ fn menu(window: HWND) {
 extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
         WM_SYNC => sync_icon(window, false),
-        WM_SHOW => {
-            if let Some(actions) = ACTIONS.get() {
-                (actions.show)();
-            }
-        }
         WM_TRAY => match lparam.0 as u32 & 0xFFFF {
             WM_LBUTTONUP => {
                 if let Some(actions) = ACTIONS.get() {
@@ -150,9 +143,4 @@ pub fn remove() {
     if let Some(window) = window() {
         unsafe { SendMessageW(window, WM_SYNC, None, None) };
     }
-}
-
-pub fn show_running_hub() -> bool {
-    let Ok(window) = (unsafe { FindWindowW(CLASS, PCWSTR::null()) }) else { return false };
-    unsafe { PostMessageW(Some(window), WM_SHOW, WPARAM(0), LPARAM(0)) }.is_ok()
 }
