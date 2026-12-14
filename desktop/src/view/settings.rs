@@ -77,11 +77,12 @@ fn admin_detail(snapshot: &Snapshot) -> Option<&'static str> {
     if !snapshot.in_program_files {
         return Some(NEEDS_PROGRAM_FILES);
     }
-    match (snapshot.admin_busy, snapshot.admin_failed) {
+    let helper = snapshot.admin_input;
+    match (helper.busy, helper.failed) {
         (true, _) => Some("Waiting for Windows"),
         (false, Some(true)) => Some("Could not set up the helper"),
         (false, Some(false)) => Some("Could not remove the helper"),
-        (false, None) => snapshot.admin_input.then_some("Programs you run could control them too"),
+        (false, None) => helper.on.then_some("Programs you run could control them too"),
     }
 }
 
@@ -89,12 +90,13 @@ fn secure_detail(snapshot: &Snapshot) -> Option<&'static str> {
     if !snapshot.in_program_files {
         return Some(NEEDS_PROGRAM_FILES);
     }
-    match (snapshot.secure_busy, snapshot.secure_failed, snapshot.secure_outdated) {
+    let helper = snapshot.secure_desktop;
+    match (helper.busy, helper.failed, snapshot.secure_outdated) {
         (true, _, _) => Some("Waiting for Windows"),
         (false, Some(true), _) => Some("Could not install the service"),
         (false, Some(false), _) => Some("Could not remove the service"),
         (false, None, true) => Some("Switch off and on to update the service"),
-        (false, None, false) => snapshot.secure_desktop.then_some("Devices you allow can answer them"),
+        (false, None, false) => helper.on.then_some("Devices you allow can answer them"),
     }
 }
 
@@ -114,8 +116,8 @@ pub fn view(snapshot: &Snapshot) -> Body<'_> {
         vec![
             toggle(icons::POWER, "Start with Windows", None, snapshot.autostart, Setting::Autostart, true),
             toggle(icons::PANEL_BOTTOM, "Keep running in the tray", None, snapshot.close_to_tray, Setting::Tray, true),
-            toggle(icons::SHIELD, "Control programs run as administrator", admin_detail(snapshot), snapshot.admin_input, Setting::AdminInput, snapshot.in_program_files && !snapshot.admin_busy),
-            toggle(icons::LOCK, "Show UAC prompts and lock screen", secure_detail(snapshot), snapshot.secure_desktop, Setting::SecureDesktop, snapshot.in_program_files && !snapshot.secure_busy),
+            toggle(icons::SHIELD, "Control programs run as administrator", admin_detail(snapshot), snapshot.admin_input.on, Setting::AdminInput, snapshot.in_program_files && !snapshot.admin_input.busy),
+            toggle(icons::LOCK, "Show UAC prompts and lock screen", secure_detail(snapshot), snapshot.secure_desktop.on, Setting::SecureDesktop, snapshot.in_program_files && !snapshot.secure_desktop.busy),
         ],
     );
     let sharing = group("Sharing", vec![toggle(icons::CAMERA, "Offer cameras", None, snapshot.offer_cameras, Setting::Cameras, true)]);

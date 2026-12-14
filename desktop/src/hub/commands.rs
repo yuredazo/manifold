@@ -93,29 +93,7 @@ impl Hub {
                 system::set_autostart(on);
                 self.autostart = system::autostart_enabled();
             }
-            // The UAC prompts for the helper and the service can stay open for a while, and the network must not wait for them.
-            Command::SetAdminInput(on) => {
-                if !self.admin_busy {
-                    self.admin_busy = true;
-                    self.admin_failed = None;
-                    let out = self.out.clone();
-                    std::thread::spawn(move || {
-                        let done = crate::admin::set_installed(on);
-                        let _ = out.send(Input::AdminInputChanged { on, done });
-                    });
-                }
-            }
-            Command::SetSecureDesktop(on) => {
-                if !self.secure_busy {
-                    self.secure_busy = true;
-                    self.secure_failed = None;
-                    let out = self.out.clone();
-                    std::thread::spawn(move || {
-                        let done = crate::secure::set_installed(on);
-                        let _ = out.send(Input::SecureDesktopChanged { on, done });
-                    });
-                }
-            }
+            Command::SetHelper(helper, on) => self.switch_helper(helper, on),
             // Looked up only when asked, since it tells an outside service this computer's address.
             Command::LookUpPublic => {
                 self.public_address = PublicAddress::Looking;

@@ -19,8 +19,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod commands;
 mod events;
+mod helpers;
 mod snapshot;
 
+pub use helpers::{Helper, HelperState};
 pub use snapshot::{DeviceView, Pairing, PublicAddress, Snapshot, WatchGroup};
 
 pub const LISTEN_PORT: u16 = 47200;
@@ -61,8 +63,7 @@ pub enum Input {
     PublicAddress(Option<String>),
     Command(Command),
     Rumble { device_key: String, stream_id: u16, pad: u8, large: u8, small: u8 },
-    SecureDesktopChanged { on: bool, done: bool },
-    AdminInputChanged { on: bool, done: bool },
+    HelperChanged { helper: Helper, on: bool, done: bool },
 }
 
 pub enum Command {
@@ -87,8 +88,7 @@ pub enum Command {
     SetOfferCameras(bool),
     SetCloseToTray(bool),
     SetAutostart(bool),
-    SetAdminInput(bool),
-    SetSecureDesktop(bool),
+    SetHelper(Helper, bool),
     LookUpPublic,
     Quit,
 }
@@ -131,12 +131,8 @@ pub struct Hub {
     public_address: PublicAddress,
     autostart: bool,
     in_program_files: bool,
-    admin_input: bool,
-    admin_busy: bool,
-    admin_failed: Option<bool>,
-    secure_desktop: bool,
-    secure_busy: bool,
-    secure_failed: Option<bool>,
+    admin_input: HelperState,
+    secure_desktop: HelperState,
     ticks: u64,
     redial_now: bool,
     dirty: bool,
@@ -180,12 +176,8 @@ impl Hub {
             public_address: PublicAddress::Unknown,
             autostart: system::autostart_enabled(),
             in_program_files: system::in_program_files(),
-            admin_input,
-            admin_busy: false,
-            admin_failed: None,
-            secure_desktop: crate::secure::installed(),
-            secure_busy: false,
-            secure_failed: None,
+            admin_input: HelperState::new(admin_input),
+            secure_desktop: HelperState::new(crate::secure::installed()),
             ticks: 0,
             redial_now: false,
             dirty: true,
@@ -269,19 +261,8 @@ impl Hub {
                 self.dirty = true;
             }
             Input::Rumble { device_key, stream_id, pad, large, small } => self.sharing.on_rumble(&device_key, stream_id, pad, large, small, &mut self.endpoint),
-            Input::SecureDesktopChanged { on, done } => {
-                self.secure_busy = false;
-                self.secure_desktop = crate::secure::installed();
-                self.secure_failed = (!done).then_some(on);
-                self.dirty = true;
-            }
-            Input::AdminInputChanged { on, done } => {
-                self.admin_busy = false;
-                self.admin_input = crate::admin::installed();
-                self.admin_failed = (!done).then_some(on);
-                if self.admin_input {
-                    crate::admin::start();
-                }
+            Input::HelperChanged { helper, on, done } => {
+                self.helper_changed(helper, on, done);
                 self.dirty = true;
             }
         }

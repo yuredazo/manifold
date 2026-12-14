@@ -18,7 +18,7 @@ use iced::{Alignment, Element, Length, Padding, Size, Subscription, Task, Theme,
 use manifold_protocol::stream::StreamProfile;
 
 use crate::capture::Shareable;
-use crate::hub::{Command, Input, Pairing, Permission, Snapshot};
+use crate::hub::{Command, Helper, Input, Pairing, Permission, Snapshot};
 
 const WINDOW_SIZE: Size = Size::new(380.0, 600.0);
 const OUTFIT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/Outfit-Regular.ttf");
@@ -357,8 +357,8 @@ impl App {
             Message::Set(setting, on) => self.send(match setting {
                 settings::Setting::Autostart => Command::SetAutostart(on),
                 settings::Setting::Tray => Command::SetCloseToTray(on),
-                settings::Setting::AdminInput => Command::SetAdminInput(on),
-                settings::Setting::SecureDesktop => Command::SetSecureDesktop(on),
+                settings::Setting::AdminInput => Command::SetHelper(Helper::AdminInput, on),
+                settings::Setting::SecureDesktop => Command::SetHelper(Helper::SecureDesktop, on),
                 settings::Setting::Cameras => Command::SetOfferCameras(on),
             }),
             Message::Listen(on) => self.send(Command::Listen(on)),

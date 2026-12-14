@@ -1,4 +1,4 @@
-use super::{Hub, now_ms};
+use super::{Hub, HelperState, now_ms};
 use crate::capture::{ShareKind, Shareable};
 use crate::discovery::Nearby;
 use manifold_protocol::control::{FeedInfo, Refusal};
@@ -97,15 +97,9 @@ pub struct Snapshot {
     pub close_to_tray: bool,
     pub autostart: bool,
     pub in_program_files: bool,
-    pub admin_input: bool,
-    pub admin_busy: bool,
-    // Some(on) when switching to `on` failed.
-    pub admin_failed: Option<bool>,
-    pub secure_desktop: bool,
-    pub secure_busy: bool,
+    pub admin_input: HelperState,
+    pub secure_desktop: HelperState,
     pub secure_outdated: bool,
-    // Some(on) when switching to `on` failed.
-    pub secure_failed: Option<bool>,
 }
 
 impl Hub {
@@ -199,12 +193,8 @@ impl Hub {
             autostart: self.autostart,
             in_program_files: self.in_program_files,
             admin_input: self.admin_input,
-            admin_busy: self.admin_busy,
-            admin_failed: self.admin_failed,
             secure_desktop: self.secure_desktop,
-            secure_busy: self.secure_busy,
-            secure_outdated: self.secure_desktop && crate::secure::outdated(),
-            secure_failed: self.secure_failed,
+            secure_outdated: self.secure_desktop.on && crate::secure::outdated(),
         }
     }
 }
@@ -278,5 +268,32 @@ fn refusal_text(feed: &str, reason: Refusal) -> String {
         Refusal::NotFound => format!("{feed}: that device no longer has this feed."),
         Refusal::Busy => format!("{feed}: that device is already sending as many streams as it allows."),
         Refusal::Failed => format!("{feed}: that device could not start sending it."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::feed_detail;
+    use manifold_protocol::control::FeedInfo;
+
+    #[test]
+    fn a_feed_nobody_plays_lists_its_size_rate_and_sound() {
+        let feed = FeedInfo { width: 1920, height: 1080, fps: 30, has_audio: true, ..Default::default() };
+        assert_eq!(feed_detail(&feed, None), "1920 x 1080 · 30 fps · sound");
+    }
+
+    #[test]
+    fn a_played_feed_says_whether_its_picture_has_come() {
+        let feed = FeedInfo { width: 1280, height: 720, fps: 60, ..Default::default() };
+        assert_eq!(feed_detail(&feed, Some(0)), "Waiting for the first picture");
+        assert_eq!(feed_detail(&feed, Some(12)), "Playing in its own window");
+    }
+
+    #[test]
+    fn a_sound_only_feed_says_so() {
+        let feed = FeedInfo { has_audio: true, sound_only: true, ..Default::default() };
+        assert_eq!(feed_detail(&feed, None), "Sound only");
+        assert_eq!(feed_detail(&feed, Some(0)), "Waiting for the sound");
+        assert_eq!(feed_detail(&feed, Some(3)), "Playing");
     }
 }
