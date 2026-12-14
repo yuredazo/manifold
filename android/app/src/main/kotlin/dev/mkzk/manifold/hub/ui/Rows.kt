@@ -34,9 +34,6 @@ import androidx.compose.ui.unit.dp
 private val ControlShape = RoundedCornerShape(6.dp)
 
 @Composable
-internal fun secondaryText() = TextSecondary
-
-@Composable
 internal fun Panel(
     modifier: Modifier = Modifier,
     title: String? = null,

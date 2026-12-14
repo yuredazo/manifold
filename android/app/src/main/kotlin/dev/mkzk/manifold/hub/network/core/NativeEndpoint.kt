@@ -42,11 +42,6 @@ internal class NativeEndpoint(
 
         fun onLinkDown(device: Device) {}
 
-        // Heard again after a silence. Nothing is lost, but a stream has a hole in its timeline.
-        fun onLinkResumed(device: Device) {}
-
-        fun onConnectFailed(device: Device) {}
-
         fun onFeeds(device: Device, feeds: List<FeedInfo>) {}
 
         fun onAddresses(device: Device, addresses: List<Address>) {}
@@ -153,10 +148,6 @@ internal class NativeEndpoint(
         }
     }
 
-    fun requestKeyframe(publicKey: String, streamId: Int) = send(publicKey, Control.KeyframeRequest(streamId))
-
-    fun requestRetransmit(publicKey: String, nack: Control.Nack) = send(publicKey, nack)
-
     fun sendStreamReport(publicKey: String, report: Control.StreamReport) = send(publicKey, report)
 
     fun sendSenderStats(publicKey: String, stats: Control.SenderStats) = send(publicKey, stats)
@@ -252,8 +243,6 @@ internal class NativeEndpoint(
             "pairingFailed" -> listener.onPairingFailed(event.getString("reason"))
             "linkUp" -> listener.onLinkUp(device, addressOf(event.getString("address")))
             "linkDown" -> listener.onLinkDown(device)
-            "linkResumed" -> listener.onLinkResumed(device)
-            "connectFailed" -> listener.onConnectFailed(device)
             "log" -> log(event.getString("text"))
             "bitrate" -> find(event.getString("publicKey"))?.let { listener.onBitrate(it, event.getInt("streamId"), event.getInt("kbps")) }
             "copied" -> find(event.getString("publicKey"))?.let { listener.onCopied(it, event.getInt("streamId"), event.getString("text")) }

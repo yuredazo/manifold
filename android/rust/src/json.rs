@@ -297,7 +297,6 @@ pub fn event(event: &Event) -> Option<Value> {
         Event::LinkUp(d, at) => json!({ "event": "linkUp", "device": device(d), "address": at.to_string() }),
         Event::LinkDown(d) => json!({ "event": "linkDown", "device": device(d) }),
         Event::LinkResumed(d) => json!({ "event": "linkResumed", "device": device(d) }),
-        Event::ConnectFailed(d) => json!({ "event": "connectFailed", "device": device(d) }),
         Event::Feeds(d, feeds) => json!({ "event": "control", "device": device(d), "control": control(&Control::FeedList(feeds.clone())) }),
         Event::Addresses(d, list) => json!({ "event": "control", "device": device(d), "control": control(&Control::Addresses(list.clone())) }),
         Event::Subscribe(d, request) => json!({ "event": "control", "device": device(d), "control": control(&Control::Subscribe(request.clone())) }),

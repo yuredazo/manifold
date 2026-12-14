@@ -67,7 +67,7 @@ impl Hub {
                 self.sharing.on_input(&device, &input);
                 self.dirty |= missing != self.sharing.pads_need_driver();
             }
-            Event::ConnectFailed(_) | Event::PointerCaptured(..) | Event::Rumble { .. } | Event::SenderStats { .. } => {}
+            Event::PointerCaptured(..) | Event::Rumble { .. } | Event::SenderStats { .. } => {}
             Event::Clipboard { device, stream_id, seq, part, count, data } => self.sharing.on_clipboard(&device, stream_id, seq, part, count, data),
             Event::Nack { device, stream_id, frame_id, indexes } => self.sharing.resend(&device.public_key, stream_id, frame_id, &indexes, &mut self.endpoint),
             Event::StreamReport { device, stream_id, fragments, resend_requests, lost_frames, .. } => {

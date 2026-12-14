@@ -1,26 +1,21 @@
 package dev.mkzk.manifold.hub.screen
 
 import android.app.Activity
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjectionManager
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
-import dev.mkzk.manifold.hub.app.hubGraph
 import dev.mkzk.manifold.hub.R
-import dev.mkzk.manifold.hub.app.HubActivity
-import dev.mkzk.manifold.hub.notify.ensureChannel
+import dev.mkzk.manifold.hub.app.hubGraph
+import dev.mkzk.manifold.hub.notify.ACTION_STOP
+import dev.mkzk.manifold.hub.notify.startOngoing
 
 private const val CHANNEL = "screen"
 private const val ID = 3
-private const val ACTION_STOP = "dev.mkzk.manifold.hub.STOP_SCREEN"
 private const val EXTRA_CONSENT = "consent"
 private const val EXTRA_SOUND = "sound"
 
@@ -39,22 +34,11 @@ class ScreenShareService : Service() {
             return START_NOT_STICKY
         }
 
-        ensureChannel(this, CHANNEL, getString(R.string.channel_screen), NotificationManager.IMPORTANCE_LOW)
-        val open = PendingIntent.getActivity(this, 0, Intent(this, HubActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, ScreenShareService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
+        val started = startOngoing(
+            CHANNEL, R.string.channel_screen, ID, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+            R.string.screen_notice_title, R.string.screen_notice_text, stopLabel = R.string.screen_stop,
         )
-        val notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_logo)
-            .setContentTitle(getString(R.string.screen_notice_title))
-            .setContentText(getString(R.string.screen_notice_text))
-            .setContentIntent(open)
-            .addAction(0, getString(R.string.screen_stop), stop)
-            .setOngoing(true)
-            .build()
-        try {
-            ServiceCompat.startForeground(this, ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } catch (e: RuntimeException) {
+        if (!started) {
             stopSelf()
             return START_NOT_STICKY
         }

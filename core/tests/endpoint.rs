@@ -413,7 +413,7 @@ fn a_device_that_was_never_paired_gets_no_answer() {
     world.advance(7000);
 
     assert!(!world.nodes[BETA].endpoint.is_linked(&world.pk(stranger)));
-    assert_eq!(world.nodes[stranger].count(|event| matches!(event, Event::ConnectFailed(_))), 1);
+    assert!(!world.nodes[stranger].endpoint.is_dialing(&world.pk(BETA)), "the stranger gave up");
     let (beta_address, stranger_address) = (world.address(BETA), world.address(stranger));
     assert!(!world.log[before..].iter().any(|sent| sent.from == beta_address && sent.to == stranger_address), "the hub stayed silent");
 }

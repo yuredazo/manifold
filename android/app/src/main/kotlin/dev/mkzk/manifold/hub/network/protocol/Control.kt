@@ -1,7 +1,6 @@
 package dev.mkzk.manifold.hub.network.protocol
 
-// soundOnly has no picture, and its size is 0. It travels in bit 1 of the audio byte, so an older hub still reads "has audio".
-// hasAlpha travels in bit 2 and means the picture can be asked for with its transparency.
+// soundOnly has no picture, and its size is 0. hasAlpha means the picture can be asked for with its transparency.
 internal data class FeedInfo(
     // What subscribers ask for, so it stays the same for as long as the feed exists.
     val name: String,
@@ -13,9 +12,9 @@ internal data class FeedInfo(
     val hasAlpha: Boolean = false,
     // What people read, such as a window's title, which changes while the feed keeps its name. Empty means name.
     val title: String = "",
-    // The receiving device may steer this feed with its mouse. Bit 3 of the flags byte.
+    // The receiving device may steer this feed with its mouse.
     val controllable: Boolean = false,
-    // While steering it, the two devices share their clipboards. Bit 4.
+    // While steering it, the two devices share their clipboards.
     val clipboard: Boolean = false,
 ) {
     val label get() = title.ifEmpty { name }
@@ -63,9 +62,8 @@ internal sealed interface Control {
         val height: Int,
         val bitrateKbps: Int,
         val audio: Boolean = false,
-        // Older senders of this message leave it out, which means DEFAULT_FPS.
         val fps: Int = DEFAULT_FPS,
-        // Asks for the picture with its transparency, packed into the stream. A hub that does not know it sends an opaque picture.
+        // Asks for the picture with its transparency, packed into the stream.
         val alpha: Boolean = false,
     ) : Control {
         companion object {

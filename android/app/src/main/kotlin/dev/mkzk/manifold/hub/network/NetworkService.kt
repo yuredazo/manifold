@@ -1,20 +1,15 @@
 package dev.mkzk.manifold.hub.network
 
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import dev.mkzk.manifold.hub.app.hubGraph
 import dev.mkzk.manifold.hub.R
-import dev.mkzk.manifold.hub.app.HubActivity
-import dev.mkzk.manifold.hub.notify.ensureChannel
+import dev.mkzk.manifold.hub.app.hubGraph
+import dev.mkzk.manifold.hub.notify.startOngoing
 
 private const val CHANNEL = "network"
 private const val ID = 2
@@ -29,19 +24,12 @@ class NetworkService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        ensureChannel(this, CHANNEL, getString(R.string.channel_network), NotificationManager.IMPORTANCE_LOW)
-        val open = PendingIntent.getActivity(this, 0, Intent(this, HubActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_logo)
-            .setContentTitle(getString(R.string.network_notice_title))
-            .setContentText(getString(R.string.network_notice_text))
-            .setContentIntent(open)
-            .setOngoing(true)
-            .build()
-        try {
-            ServiceCompat.startForeground(this, ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        } catch (e: IllegalStateException) {
-            // Android refuses a foreground service started from the background. The choice stays saved and is restored when the app opens.
+        val started = startOngoing(
+            CHANNEL, R.string.channel_network, ID, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            R.string.network_notice_title, R.string.network_notice_text,
+        )
+        if (!started) {
+            // The choice stays saved and is restored when the app opens.
             stopSelf()
             return
         }
@@ -59,7 +47,7 @@ class NetworkService : Service() {
     }
 
     // Power saving can hold a packet for a hundred milliseconds while the radio wakes. Low latency mode prevents that, but only
-    // while the app is in the foreground with the screen on; older versions only have high performance mode.
+    // while the app is in the foreground with the screen on.
     private fun holdWifiAwake() {
         wifiLock = applicationContext.getSystemService(WifiManager::class.java)
             ?.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "manifold:network")

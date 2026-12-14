@@ -38,7 +38,6 @@ pub enum Event {
     LinkDown(Device),
     // Heard again after a silence. Nothing is lost, but a stream has a hole in its timeline.
     LinkResumed(Device),
-    ConnectFailed(Device),
     Feeds(Device, Vec<FeedInfo>),
     Addresses(Device, Vec<Address>),
     Subscribe(Device, Subscribe),
@@ -89,7 +88,6 @@ struct Pairing {
 }
 
 struct Dialing {
-    device: Device,
     addresses: Vec<Address>,
     index: i32,
     handshake: Handshake,
@@ -207,7 +205,7 @@ impl Endpoint {
         let Some(key) = from_hex(&device.public_key) else { return };
         let index = self.new_index();
         let handshake = self.hello_handshake(&key);
-        let mut attempt = Dialing { device: device.clone(), addresses, index, handshake, sent_at: (self.clock)(), attempts: 1 };
+        let mut attempt = Dialing { addresses, index, handshake, sent_at: (self.clock)(), attempts: 1 };
         self.send_hello(&mut attempt);
         self.dialing.insert(device.public_key.clone(), attempt);
     }
@@ -549,8 +547,7 @@ impl Endpoint {
             return;
         }
         if attempt.attempts >= MAX_HANDSHAKE_RESENDS {
-            let attempt = self.dialing.remove(key).unwrap();
-            self.events.push(Event::ConnectFailed(attempt.device));
+            self.dialing.remove(key);
             return;
         }
         let Some(remote) = from_hex(key) else { return };
