@@ -220,9 +220,9 @@ internal class RemoteFeeds(
         onClipboard(CopiedText(stream.subscriptionId, text))
     }
 
-    fun onRumble(device: Device, rumble: Control.Rumble) {
-        val stream = streams[device.publicKey to rumble.streamId] ?: return
-        onRumble(PadRumble(stream.subscriptionId, rumble.pad, rumble.large, rumble.small))
+    fun onRumble(device: Device, streamId: Int, pad: Int, large: Int, small: Int) {
+        val stream = streams[device.publicKey to streamId] ?: return
+        onRumble(PadRumble(stream.subscriptionId, pad, large, small))
     }
 
     fun onPointerCaptured(device: Device, streamId: Int, held: Boolean) {

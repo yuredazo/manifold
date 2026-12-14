@@ -120,7 +120,7 @@ internal class Network(
             flow.update { it.copy(pairing = PairingUi.Failed(reason)) }
         }
 
-        override fun onLinkUp(device: Device, address: Address) {
+        override fun onLinkUp(device: Device) {
             flow.update { it.copy(online = it.online + device.publicKey) }
             offerFeeds(device)
         }
@@ -162,8 +162,8 @@ internal class Network(
             remote.onCopied(device, streamId, text)
         }
 
-        override fun onRumble(device: Device, rumble: Control.Rumble) {
-            remote.onRumble(device, rumble)
+        override fun onRumble(device: Device, streamId: Int, pad: Int, large: Int, small: Int) {
+            remote.onRumble(device, streamId, pad, large, small)
         }
 
         override fun onStreamReport(device: Device, report: Control.StreamReport) {

@@ -4,7 +4,7 @@ mod streams;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jboolean, jbyteArray, jdouble, jint, jlong, jstring};
-use json::{Parsed, address, addresses, device, device_from, field, flag, number, text};
+use json::{Parsed, address, addresses, device, field, flag, number, text};
 use manifold_protocol::beacon::{self, Beacon};
 use manifold_protocol::clipboard::{self, Assembler};
 use manifold_protocol::control::Control;
@@ -157,7 +157,6 @@ impl Bridge {
                     endpoint.send_to(&to, &part);
                 }
             }
-            "put" => endpoint.book_mut().put(device_from(field(command, "device")?)?),
             // Android knows only some of a device's switches, so it changes the ones it names and leaves the rest as they are.
             "patch" => {
                 let (receive, send) = (command.get("receive").and_then(Value::as_bool), command.get("send").and_then(Value::as_bool));
@@ -168,7 +167,6 @@ impl Bridge {
                     changed
                 });
             }
-            "remove" => endpoint.book_mut().remove(&key()?),
             other => return Err(format!("no command called {other}")),
         }
         Ok(())

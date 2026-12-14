@@ -45,14 +45,6 @@ internal data class PadState(
 )
 
 internal sealed interface Control {
-    data object Ping : Control
-
-    data object PairConfirm : Control
-
-    data object PairReject : Control
-
-    data object Bye : Control
-
     data class FeedList(val feeds: List<FeedInfo>) : Control
 
     data class Subscribe(
@@ -77,30 +69,11 @@ internal sealed interface Control {
     }
 
     // A reason this version does not know reads as FAILED.
-    enum class Refusal(val code: Int) {
-        NOT_SHARED(1),
-        NOT_FOUND(2),
-        BUSY(3),
-        FAILED(4),
-        ;
-
-        companion object {
-            fun of(code: Int) = entries.firstOrNull { it.code == code } ?: FAILED
-        }
-    }
+    enum class Refusal { NOT_SHARED, NOT_FOUND, BUSY, FAILED }
 
     data class SubscribeRefused(val streamId: Int, val reason: Refusal) : Control
 
     data class Unsubscribe(val streamId: Int) : Control
-
-    data class KeyframeRequest(val streamId: Int) : Control
-
-    data class TimeRequest(val sentAt: Long) : Control
-
-    data class TimeReply(val sentAt: Long) : Control
-
-    // Empty indexes means the whole frame. Never resent itself.
-    data class Nack(val streamId: Int, val frameId: Int, val indexes: List<Int>) : Control
 
     // jitterMs10 is in tenths of a millisecond. Never resent.
     data class StreamReport(
@@ -115,9 +88,6 @@ internal sealed interface Control {
     // What the publisher sees of a stream, once a second. Times are in tenths of a millisecond so a fast
     // encoder still shows a number.
     data class SenderStats(val streamId: Int, val bitrateKbps: Int, val fps10: Int, val encodeMs10: Int, val sendMs10: Int) : Control
-
-    // Every address the sender listens on, so the other side can still reach it from another network, such as over a VPN.
-    data class Addresses(val addresses: List<Address>) : Control
 
     // Positions span the streamed picture, black bars included: 0 is the left or top edge, 65535 the other.
     // seq counts up per stream, so the publisher can drop a resent press that arrives after its release.
@@ -147,14 +117,4 @@ internal sealed interface Control {
     // The whole state of one of the sender's controllers. It shares seq with the mouse, and is not acknowledged: the sender
     // repeats the latest state, so a lost one is replaced shortly.
     data class Gamepad(override val streamId: Int, val seq: Int, val pad: Int, val state: PadState) : Input
-
-    // The publisher's cursor is held by the program under it, as a game does to turn its camera, so movement should be relative.
-    data class PointerCaptured(val streamId: Int, val captured: Boolean) : Control
-
-    // How hard a game drives the two motors of the receiver's controller, 0 to 255, large then small. The publisher repeats
-    // it while the controller is in use, so the receiver stops on its own when it stops hearing it.
-    data class Rumble(val streamId: Int, val pad: Int, val large: Int, val small: Int) : Control
-
-    // One part of copied text, either way while a feed is controlled. seq names the copy; its parts are put back in order.
-    class Clipboard(val streamId: Int, val seq: Int, val part: Int, val count: Int, val data: ByteArray) : Control
 }

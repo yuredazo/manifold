@@ -7,10 +7,6 @@ import dev.mkzk.manifold.hub.network.protocol.Device
 import dev.mkzk.manifold.hub.network.protocol.FeedInfo
 import dev.mkzk.manifold.hub.network.protocol.Frame
 import dev.mkzk.manifold.hub.network.protocol.Identity
-import dev.mkzk.manifold.hub.network.protocol.MouseButton
-import dev.mkzk.manifold.hub.network.protocol.PadState
-import dev.mkzk.manifold.hub.network.protocol.fromHex
-import dev.mkzk.manifold.hub.network.protocol.toHex
 import java.nio.ByteBuffer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +34,7 @@ internal class NativeEndpoint(
 
         fun onPairingFailed(reason: String) {}
 
-        fun onLinkUp(device: Device, address: Address) {}
+        fun onLinkUp(device: Device) {}
 
         fun onLinkDown(device: Device) {}
 
@@ -54,7 +50,9 @@ internal class NativeEndpoint(
 
         fun onPointerCaptured(device: Device, streamId: Int, captured: Boolean) {}
 
-        fun onRumble(device: Device, rumble: Control.Rumble) {}
+        // How hard a game drives the two motors of a controller, 0 to 255. The publisher repeats it while the controller is in use,
+        // so the receiver stops on its own when it stops hearing it.
+        fun onRumble(device: Device, streamId: Int, pad: Int, large: Int, small: Int) {}
 
         fun onCopied(device: Device, streamId: Int, text: String) {}
 
@@ -220,23 +218,33 @@ internal class NativeEndpoint(
             "pairingCode" -> listener.onPairingCode(addressOf(event.getString("address")), event.getString("remoteName"), event.getString("code"))
             "paired" -> listener.onPaired(device)
             "pairingFailed" -> listener.onPairingFailed(event.getString("reason"))
-            "linkUp" -> listener.onLinkUp(device, addressOf(event.getString("address")))
+            "linkUp" -> listener.onLinkUp(device)
             "linkDown" -> listener.onLinkDown(device)
             "log" -> log(event.getString("text"))
             "bitrate" -> find(event.getString("publicKey"))?.let { listener.onBitrate(it, event.getInt("streamId"), event.getInt("kbps")) }
             "copied" -> find(event.getString("publicKey"))?.let { listener.onCopied(it, event.getInt("streamId"), event.getString("text")) }
-            "control" -> when (val control = controlOf(event.getJSONObject("control"))) {
-                is Control.FeedList -> listener.onFeeds(device, control.feeds)
-                is Control.Subscribe -> listener.onSubscribe(device, control)
-                is Control.SubscribeRefused -> listener.onSubscribeRefused(device, control)
-                is Control.Unsubscribe -> listener.onUnsubscribe(device, control.streamId)
-                is Control.KeyframeRequest -> listener.onKeyframeRequest(device, control.streamId)
-                is Control.PointerCaptured -> listener.onPointerCaptured(device, control.streamId, control.captured)
-                is Control.Rumble -> listener.onRumble(device, control)
-                is Control.StreamReport -> listener.onStreamReport(device, control)
-                is Control.SenderStats -> listener.onSenderStats(device, control)
-                else -> {}
-            }
+            "feeds" -> listener.onFeeds(device, event.getJSONArray("feeds").objects().map(::feedOf))
+            "subscribe" -> listener.onSubscribe(device, subscribeOf(event.getJSONObject("request")))
+            "subscribeRefused" -> listener.onSubscribeRefused(device, Control.SubscribeRefused(event.getInt("streamId"), refusalOf(event.getString("reason"))))
+            "unsubscribe" -> listener.onUnsubscribe(device, event.getInt("streamId"))
+            "keyframeRequest" -> listener.onKeyframeRequest(device, event.getInt("streamId"))
+            "pointerCaptured" -> listener.onPointerCaptured(device, event.getInt("streamId"), event.getBoolean("captured"))
+            "rumble" -> listener.onRumble(device, event.getInt("streamId"), event.getInt("pad"), event.getInt("large"), event.getInt("small"))
+            "streamReport" -> listener.onStreamReport(
+                device,
+                Control.StreamReport(
+                    event.getInt("streamId"),
+                    event.getInt("windowMs"),
+                    event.getInt("fragments"),
+                    event.getInt("resendRequests"),
+                    event.getInt("lostFrames"),
+                    event.getInt("jitterMs10"),
+                ),
+            )
+            "senderStats" -> listener.onSenderStats(
+                device,
+                Control.SenderStats(event.getInt("streamId"), event.getInt("bitrateKbps"), event.getInt("fps10"), event.getInt("encodeMs10"), event.getInt("sendMs10")),
+            )
         }
     }
 
@@ -295,7 +303,7 @@ private fun feedJson(feed: FeedInfo) = JSONObject()
     .put("controllable", feed.controllable)
     .put("clipboard", feed.clipboard)
 
-private fun feedOf(json: JSONObject) = FeedInfo(
+internal fun feedOf(json: JSONObject) = FeedInfo(
     name = json.getString("name"),
     width = json.getInt("width"),
     height = json.getInt("height"),
@@ -318,7 +326,7 @@ private fun subscribeJson(request: Control.Subscribe) = JSONObject()
     .put("fps", request.fps)
     .put("alpha", request.alpha)
 
-private fun subscribeOf(json: JSONObject) = Control.Subscribe(
+internal fun subscribeOf(json: JSONObject) = Control.Subscribe(
     streamId = json.getInt("streamId"),
     feed = json.getString("feed"),
     width = json.getInt("width"),
@@ -343,9 +351,6 @@ private fun refusalOf(name: String) = when (name) {
     else -> Control.Refusal.FAILED
 }
 
-// The core counts seq as an unsigned 32-bit number; narrowing it wraps the way the Kotlin Int always did.
-private fun JSONObject.seq(name: String) = getLong(name).toInt()
-
 private fun inputJson(input: Control.Input): JSONObject {
     val json = JSONObject().put("streamId", input.streamId)
     return when (input) {
@@ -363,98 +368,14 @@ private fun inputJson(input: Control.Input): JSONObject {
     }
 }
 
-private fun inputOf(json: JSONObject): Control.Input {
-    val streamId = json.getInt("streamId")
-    return when (val type = json.getString("type")) {
-        "pointer" -> Control.Pointer(streamId, json.seq("seq"), json.getInt("x"), json.getInt("y"))
-        "motion" -> Control.Motion(streamId, json.getInt("dx"), json.getInt("dy"))
-        "button" -> Control.Button(
-            streamId,
-            json.seq("seq"),
-            requireNotNull(MouseButton.of(json.getInt("button"))) { "no mouse button ${json.getInt("button")}" },
-            json.getBoolean("down"),
-            if (json.isNull("x")) null else json.getInt("x"),
-            if (json.isNull("y")) null else json.getInt("y"),
-        )
-        "scroll" -> Control.Scroll(streamId, json.getInt("dx"), json.getInt("dy"))
-        "key" -> Control.Key(streamId, json.seq("seq"), json.getInt("usage"), json.getBoolean("down"))
-        "text" -> Control.Text(streamId, json.seq("seq"), json.getString("text"))
-        "release" -> Control.Release(streamId, json.seq("seq"), json.seq("keySeq"))
-        "gamepad" -> Control.Gamepad(
-            streamId,
-            json.seq("seq"),
-            json.getInt("pad"),
-            PadState(
-                json.getInt("buttons"),
-                json.getInt("leftTrigger"),
-                json.getInt("rightTrigger"),
-                json.getInt("leftX"),
-                json.getInt("leftY"),
-                json.getInt("rightX"),
-                json.getInt("rightY"),
-            ),
-        )
-        else -> throw IllegalArgumentException("no input called $type")
-    }
-}
-
 internal fun controlJson(control: Control): JSONObject = when (control) {
-    Control.Ping -> JSONObject().put("type", "ping")
-    Control.PairConfirm -> JSONObject().put("type", "pairConfirm")
-    Control.PairReject -> JSONObject().put("type", "pairReject")
-    Control.Bye -> JSONObject().put("type", "bye")
     is Control.FeedList -> JSONObject().put("type", "feedList").put("feeds", JSONArray(control.feeds.map(::feedJson)))
     is Control.Subscribe -> JSONObject().put("type", "subscribe").put("request", subscribeJson(control))
     is Control.SubscribeRefused -> JSONObject().put("type", "subscribeRefused").put("streamId", control.streamId).put("reason", refusalName(control.reason))
     is Control.Unsubscribe -> JSONObject().put("type", "unsubscribe").put("streamId", control.streamId)
-    is Control.KeyframeRequest -> JSONObject().put("type", "keyframeRequest").put("streamId", control.streamId)
-    is Control.TimeRequest -> JSONObject().put("type", "timeRequest").put("sentAt", control.sentAt)
-    is Control.TimeReply -> JSONObject().put("type", "timeReply").put("sentAt", control.sentAt)
-    is Control.Nack -> JSONObject().put("type", "nack").put("streamId", control.streamId).put("frameId", control.frameId).put("indexes", JSONArray(control.indexes))
     is Control.StreamReport -> JSONObject().put("type", "streamReport").put("streamId", control.streamId).put("windowMs", control.windowMs)
         .put("fragments", control.fragments).put("resendRequests", control.resendRequests).put("lostFrames", control.lostFrames).put("jitterMs10", control.jitterMs10)
     is Control.SenderStats -> JSONObject().put("type", "senderStats").put("streamId", control.streamId).put("bitrateKbps", control.bitrateKbps)
         .put("fps10", control.fps10).put("encodeMs10", control.encodeMs10).put("sendMs10", control.sendMs10)
-    is Control.Addresses -> JSONObject().put("type", "addresses").put("addresses", JSONArray(control.addresses.map(Address::toString)))
     is Control.Input -> JSONObject().put("type", "input").put("input", inputJson(control))
-    is Control.PointerCaptured -> JSONObject().put("type", "pointerCaptured").put("streamId", control.streamId).put("captured", control.captured)
-    is Control.Rumble -> JSONObject().put("type", "rumble").put("streamId", control.streamId).put("pad", control.pad).put("large", control.large).put("small", control.small)
-    is Control.Clipboard -> JSONObject().put("type", "clipboard").put("streamId", control.streamId).put("seq", control.seq)
-        .put("part", control.part).put("count", control.count).put("data", control.data.toHex())
-}
-
-internal fun controlOf(json: JSONObject): Control = when (val type = json.getString("type")) {
-    "ping" -> Control.Ping
-    "pairConfirm" -> Control.PairConfirm
-    "pairReject" -> Control.PairReject
-    "bye" -> Control.Bye
-    "feedList" -> Control.FeedList(json.getJSONArray("feeds").objects().map(::feedOf))
-    "subscribe" -> subscribeOf(json.getJSONObject("request"))
-    "subscribeRefused" -> Control.SubscribeRefused(json.getInt("streamId"), refusalOf(json.getString("reason")))
-    "unsubscribe" -> Control.Unsubscribe(json.getInt("streamId"))
-    "keyframeRequest" -> Control.KeyframeRequest(json.getInt("streamId"))
-    "timeRequest" -> Control.TimeRequest(json.getLong("sentAt"))
-    "timeReply" -> Control.TimeReply(json.getLong("sentAt"))
-    "nack" -> json.getJSONArray("indexes").let { list -> Control.Nack(json.getInt("streamId"), json.getInt("frameId"), List(list.length(), list::getInt)) }
-    "streamReport" -> Control.StreamReport(
-        json.getInt("streamId"),
-        json.getInt("windowMs"),
-        json.getInt("fragments"),
-        json.getInt("resendRequests"),
-        json.getInt("lostFrames"),
-        json.getInt("jitterMs10"),
-    )
-    "senderStats" -> Control.SenderStats(json.getInt("streamId"), json.getInt("bitrateKbps"), json.getInt("fps10"), json.getInt("encodeMs10"), json.getInt("sendMs10"))
-    "addresses" -> Control.Addresses(json.getJSONArray("addresses").strings().map(::addressOf))
-    "input" -> inputOf(json.getJSONObject("input"))
-    "pointerCaptured" -> Control.PointerCaptured(json.getInt("streamId"), json.getBoolean("captured"))
-    "rumble" -> Control.Rumble(json.getInt("streamId"), json.getInt("pad"), json.getInt("large"), json.getInt("small"))
-    "clipboard" -> Control.Clipboard(
-        json.getInt("streamId"),
-        json.seq("seq"),
-        json.getInt("part"),
-        json.getInt("count"),
-        requireNotNull(json.getString("data").fromHex()) { "clipboard data is not hex" },
-    )
-    else -> throw IllegalArgumentException("no control called $type")
 }
