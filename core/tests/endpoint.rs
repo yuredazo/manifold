@@ -3,6 +3,7 @@ use manifold_protocol::crypto::{KeyPair, to_hex};
 use manifold_protocol::devices::{Device, DeviceBook, Identity};
 use manifold_protocol::endpoint::{
     CONFIRM_TIMEOUT_MS, Endpoint, Event, HANDSHAKE_TIMEOUT_MS, LINK_TIMEOUT_MS, MAX_HANDSHAKE_RESENDS, PAIRING_WINDOW_MS, PROBE_INTERVAL_MS,
+    REDIAL_EVERY_MS,
 };
 use manifold_protocol::session::TYPE_DATA;
 use manifold_protocol::video::{Frame, FrameBuffer, split};
@@ -810,13 +811,29 @@ fn a_hello_that_arrives_twice_brings_up_one_working_link() {
 }
 
 #[test]
-fn addresses_reach_the_linked_device() {
-    let mut world = paired_world();
+fn a_new_link_tells_the_other_device_where_this_one_listens() {
+    let mut world = unpaired_world();
     let tailscale = Address::new("100.77.195.122", 47200);
-    let beta = world.pk(BETA);
-    let sent = tailscale.clone();
-    world.with(ALPHA, |endpoint| endpoint.send_to(&beta, &Control::Addresses(vec![sent])));
+    let own = tailscale.clone();
+    world.with(ALPHA, |endpoint| endpoint.set_own_addresses(vec![own]));
+    world.pair(ALPHA, BETA);
+    world.with(ALPHA, |endpoint| endpoint.confirm_pairing(true));
+    world.with(BETA, |endpoint| endpoint.confirm_pairing(true));
     world.pump();
 
-    assert!(world.nodes[BETA].events.iter().any(|event| matches!(event, Event::Addresses(_, addresses) if addresses == &vec![tailscale.clone()])));
+    let alpha = world.pk(ALPHA);
+    let known = world.nodes[BETA].endpoint.book().find(&alpha).cloned().unwrap();
+    assert!(known.addresses().contains(&tailscale.to_string()));
+}
+
+#[test]
+fn a_link_that_drops_is_dialed_again() {
+    let mut world = paired_world();
+    world.cut = true;
+    world.advance(LINK_TIMEOUT_MS + 1_000);
+    assert!(!world.nodes[ALPHA].endpoint.is_linked(&world.pk(BETA)));
+
+    world.cut = false;
+    world.advance(REDIAL_EVERY_MS + 2_000);
+    assert!(world.linked_both(ALPHA, BETA));
 }

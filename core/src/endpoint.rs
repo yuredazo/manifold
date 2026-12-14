@@ -6,7 +6,7 @@ use crate::devices::{Device, DeviceBook, Identity, clean_name, truncate_name};
 use crate::noise::{Handshake, Pattern};
 use crate::session::{Session, StreamKind, TYPE_DATA};
 use crate::video;
-use crate::wire::{Address, HandshakePacket, TYPE_HELLO, TYPE_PAIR, data_receiver, decode_handshake, encode_handshake};
+use crate::wire::{Address, HandshakePacket, LISTEN_PORT, TYPE_HELLO, TYPE_PAIR, data_receiver, decode_handshake, encode_handshake};
 use std::collections::HashMap;
 
 pub const PAIRING_WINDOW_MS: i64 = 120_000;
@@ -19,6 +19,7 @@ pub const LINK_TIMEOUT_MS: i64 = 15_000;
 // Pings and probes arrive every one to three seconds.
 pub const RESUME_AFTER_SILENCE_MS: i64 = 2_500;
 pub const PROBE_INTERVAL_MS: i64 = 1_000;
+pub const REDIAL_EVERY_MS: i64 = 5_000;
 pub const HELLOS_PER_SECOND: i64 = 20;
 pub const HELLO_BURST: i64 = 5;
 const HELLO_COST_MS: i64 = 1000 / HELLOS_PER_SECOND;
@@ -39,7 +40,6 @@ pub enum Event {
     // Heard again after a silence. Nothing is lost, but a stream has a hole in its timeline.
     LinkResumed(Device),
     Feeds(Device, Vec<FeedInfo>),
-    Addresses(Device, Vec<Address>),
     Subscribe(Device, Subscribe),
     SubscribeRefused { device: Device, stream_id: u16, reason: Refusal },
     Unsubscribe(Device, u16),
@@ -109,6 +109,8 @@ pub struct Endpoint {
     current: HashMap<String, i32>,
     last_hello: HashMap<String, i64>,
     hello_gate: HelloGate,
+    own_addresses: Vec<Address>,
+    next_redial: i64,
     outgoing: Vec<(Address, Vec<u8>)>,
     // Video and audio, which a sender that falls behind may drop. Everything else is in outgoing.
     media: Vec<(Address, Vec<u8>)>,
@@ -129,6 +131,8 @@ impl Endpoint {
             current: HashMap::new(),
             last_hello: HashMap::new(),
             hello_gate: HelloGate::default(),
+            own_addresses: Vec::new(),
+            next_redial: 0,
             outgoing: Vec::new(),
             media: Vec::new(),
             events: Vec::new(),
@@ -161,6 +165,11 @@ impl Endpoint {
 
     pub fn open_pairing(&mut self, duration_ms: i64) {
         self.pairing_open_until = (self.clock)() + duration_ms;
+    }
+
+    // Each device is told these as it links, so it can still dial back from another network, such as over a VPN.
+    pub fn set_own_addresses(&mut self, addresses: Vec<Address>) {
+        self.own_addresses = addresses;
     }
 
     pub fn close_pairing(&mut self) {
@@ -402,9 +411,18 @@ impl Endpoint {
         link.control.give_up_after = ESTABLISHED_ATTEMPTS;
         self.links.insert(index, link);
         self.current.insert(public_key.to_string(), index);
-        if let Some(device) = self.book.find(public_key).cloned() {
-            self.events.push(Event::LinkUp(device, address));
+        self.linked(public_key, address);
+    }
+
+    fn linked(&mut self, public_key: &str, address: Address) {
+        if self.book.find(public_key).is_none() {
+            return;
         }
+        let at = address.to_string();
+        self.book.update(public_key, |known| known.reached_at(&at));
+        self.send_to(public_key, &Control::Addresses(self.own_addresses.clone()));
+        let device = self.book.find(public_key).cloned().unwrap();
+        self.events.push(Event::LinkUp(device, address));
     }
 
     fn on_data(&mut self, from: Address, datagram: &[u8]) {
@@ -463,7 +481,11 @@ impl Endpoint {
         let Some(device) = self.book.find(&public_key).cloned() else { return };
         let event = match control {
             Control::FeedList(feeds) => Event::Feeds(device, feeds),
-            Control::Addresses(addresses) => Event::Addresses(device, addresses),
+            Control::Addresses(addresses) => {
+                let told: Vec<String> = addresses.iter().map(Address::to_string).collect();
+                self.book.update(&public_key, |known| known.also_at(&told));
+                return;
+            }
             Control::Subscribe(request) => Event::Subscribe(device, request),
             Control::SubscribeRefused { stream_id, reason } => Event::SubscribeRefused { device, stream_id, reason },
             Control::Unsubscribe(stream_id) => Event::Unsubscribe(device, stream_id),
@@ -506,6 +528,17 @@ impl Endpoint {
         let links: Vec<i32> = self.current.values().copied().collect();
         for index in links {
             self.tick_link(index, now);
+        }
+        if now >= self.next_redial {
+            self.next_redial = now + REDIAL_EVERY_MS;
+            self.dial_known_devices();
+        }
+    }
+
+    fn dial_known_devices(&mut self) {
+        for device in self.book.devices().to_vec() {
+            let addresses: Vec<Address> = device.addresses().iter().filter_map(|text| Address::parse(text, LISTEN_PORT)).collect();
+            self.connect(&device, addresses);
         }
     }
 
@@ -631,8 +664,8 @@ impl Endpoint {
         self.links.get_mut(&index).unwrap().control.give_up_after = ESTABLISHED_ATTEMPTS;
         self.current.insert(public_key.clone(), index);
         let stored = self.book.find(&public_key).cloned().unwrap();
-        self.events.push(Event::Paired(stored.clone()));
-        self.events.push(Event::LinkUp(stored, current.address));
+        self.events.push(Event::Paired(stored));
+        self.linked(&public_key, current.address);
     }
 
     fn end_pairing(&mut self, reason: &str) {
@@ -649,6 +682,8 @@ impl Endpoint {
             return;
         }
         self.current.remove(&link.public_key);
+        // A dropped link usually comes back within a second.
+        self.next_redial = 0;
         let device = self.book.find(&link.public_key).cloned().unwrap_or_else(|| Device::new(&link.public_key, "", None));
         let shown = if device.name.is_empty() { link.public_key.chars().take(8).collect() } else { device.name.clone() };
         self.events.push(Event::Log(format!("link to {shown} down: {reason}")));

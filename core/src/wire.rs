@@ -1,6 +1,8 @@
 use crate::session::{HEADER_LENGTH, TYPE_DATA};
 use std::fmt;
 
+pub const LISTEN_PORT: u16 = 47200;
+
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Address {
     pub host: String,

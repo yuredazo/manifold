@@ -48,7 +48,7 @@ private const val TAG = "Network"
 internal const val LISTEN_PORT = 47200
 private const val TICK_MS = 250L
 private const val LATENCY_EVERY_TICKS = 4
-private const val CONNECT_EVERY_TICKS = 20
+private const val ADDRESSES_EVERY_TICKS = 20
 private const val ANNOUNCE_EVERY_TICKS = 4
 private const val POLL_MS = 4L
 
@@ -103,9 +103,6 @@ internal class Network(
 
     @Volatile private var socket: DatagramSocket? = null
     private var ticks = 0
-
-    // A dropped link usually comes back within a second.
-    private var redialNow = false
     private var polling = false
 
     private val sender = PacketSender(::deliver)
@@ -125,17 +122,10 @@ internal class Network(
 
         override fun onLinkUp(device: Device, address: Address) {
             flow.update { it.copy(online = it.online + device.publicKey) }
-            endpoint.reachedAt(device.publicKey, address.toString())
-            endpoint.sendAddresses(device.publicKey, localAddresses().mapNotNull { Address.parse(it, LISTEN_PORT) })
             offerFeeds(device)
         }
 
-        override fun onAddresses(device: Device, addresses: List<Address>) {
-            endpoint.alsoAt(device.publicKey, addresses.map(Address::toString))
-        }
-
         override fun onLinkDown(device: Device) {
-            redialNow = true
             flow.update {
                 it.copy(online = it.online - device.publicKey, remoteFeeds = it.remoteFeeds - device.publicKey, refused = it.refused - device.publicKey)
             }
@@ -216,10 +206,7 @@ internal class Network(
                 polling = true
                 handler.post(poll)
             }
-            if (redialNow || ticks % CONNECT_EVERY_TICKS == 0) {
-                redialNow = false
-                connectKnownDevices()
-            }
+            if (ticks % ADDRESSES_EVERY_TICKS == 0) refreshAddresses()
             if (ticks % LATENCY_EVERY_TICKS == 0) publishLatency()
             ticks++
             handler.postDelayed(this, TICK_MS)
@@ -261,7 +248,8 @@ internal class Network(
             }
             socket = opened
             Thread({ receiveLoop(opened) }, "manifold-net-receive").apply { isDaemon = true }.start()
-            flow.update { it.copy(listening = true, port = LISTEN_PORT, addresses = localAddresses()) }
+            flow.update { it.copy(listening = true, port = LISTEN_PORT) }
+            refreshAddresses()
             ticks = 0
             handler.post(tick)
         }
@@ -374,12 +362,11 @@ internal class Network(
         if (latency != flow.value.latencyMs) flow.update { it.copy(latencyMs = latency) }
     }
 
-    private fun connectKnownDevices() {
-        for (device in endpoint.devices.value) {
-            val addresses = device.addresses.mapNotNull { Address.parse(it, LISTEN_PORT) }
-            if (addresses.isEmpty() || endpoint.isLinked(device.publicKey) || endpoint.isDialing(device.publicKey)) continue
-            endpoint.connect(device, addresses)
-        }
+    // Listed again now and then, since a VPN may come up after listening started.
+    private fun refreshAddresses() {
+        val addresses = localAddresses()
+        endpoint.setOwnAddresses(addresses.mapNotNull { Address.parse(it, LISTEN_PORT) })
+        if (addresses != flow.value.addresses) flow.update { it.copy(addresses = addresses) }
     }
 
     private fun syncRemote(publicKey: String) {

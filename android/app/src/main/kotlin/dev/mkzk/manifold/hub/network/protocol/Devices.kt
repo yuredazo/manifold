@@ -34,15 +34,4 @@ internal data class Device(
     val others: List<String> = emptyList(),
 ) {
     val fingerprint: String get() = publicKey.fromHex()?.let(::fingerprintOf).orEmpty()
-
-    val addresses: List<String> get() = listOfNotNull(address) + others
-
-    fun reachedAt(where: String) = copy(address = where, others = addresses.filter { it != where }.distinct().take(MAX_OTHER_ADDRESSES))
-
-    // What the device reports comes first, and older entries, such as a public address typed by hand, stay behind it until pushed out.
-    fun alsoAt(told: List<String>) = copy(others = (told + others).filter { it != address }.distinct().take(MAX_OTHER_ADDRESSES))
-
-    companion object {
-        const val MAX_OTHER_ADDRESSES = 8
-    }
 }

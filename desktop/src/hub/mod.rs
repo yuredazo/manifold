@@ -6,10 +6,9 @@ use crate::system::{self, local_addresses};
 use crate::watching::Watching;
 use manifold_protocol::beacon::Beacon;
 use manifold_protocol::control::{Control, FeedInfo, Refusal};
-use manifold_protocol::devices::Device;
 use manifold_protocol::endpoint::Endpoint;
 use manifold_protocol::stream::StreamProfile;
-use manifold_protocol::wire::Address;
+use manifold_protocol::wire::{Address, LISTEN_PORT};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,11 +24,10 @@ mod snapshot;
 pub use helpers::{Helper, HelperState};
 pub use snapshot::{DeviceView, Pairing, PublicAddress, Snapshot, WatchGroup};
 
-pub const LISTEN_PORT: u16 = 47200;
 const TICK_MS: i64 = 250;
 // A quarter second tick is too coarse to wait a couple of frames for a missing piece.
 const POLL_MS: i64 = 4;
-const CONNECT_EVERY_TICKS: u64 = 20;
+const ADDRESSES_EVERY_TICKS: u64 = 20;
 const LATENCY_EVERY_TICKS: u64 = 4;
 const ANNOUNCE_EVERY_TICKS: u64 = 4;
 const PUSH_EVERY: Duration = Duration::from_millis(50);
@@ -134,7 +132,6 @@ pub struct Hub {
     admin_input: HelperState,
     secure_desktop: HelperState,
     ticks: u64,
-    redial_now: bool,
     dirty: bool,
     quit: bool,
     publish: Box<dyn Fn(Snapshot) + Send>,
@@ -179,7 +176,6 @@ impl Hub {
             admin_input: HelperState::new(admin_input),
             secure_desktop: HelperState::new(crate::secure::installed()),
             ticks: 0,
-            redial_now: false,
             dirty: true,
             quit: false,
             publish: Box::new(publish),
@@ -312,7 +308,7 @@ impl Hub {
             }
         });
         self.listening = Some(Listening { socket, stop });
-        self.addresses = own_addresses();
+        self.refresh_addresses();
         self.ticks = 0;
         self.storage.write(LISTENING_KEY, "on");
         self.dirty = true;
@@ -344,7 +340,9 @@ impl Hub {
     }
 
     fn tick(&mut self) {
-        self.endpoint.tick();
+        if self.listening.is_some() {
+            self.endpoint.tick();
+        }
         let now = now_ms();
         self.sharing.tick(now, &self.endpoint);
         self.sharing.poll_capture(&mut self.endpoint);
@@ -362,9 +360,8 @@ impl Hub {
                 self.dirty = true;
             }
         }
-        if self.redial_now || self.ticks.is_multiple_of(CONNECT_EVERY_TICKS) {
-            self.redial_now = false;
-            self.connect_known_devices();
+        if self.ticks.is_multiple_of(ADDRESSES_EVERY_TICKS) {
+            self.refresh_addresses();
         }
         if self.ticks.is_multiple_of(LATENCY_EVERY_TICKS) {
             self.update_latency();
@@ -388,15 +385,14 @@ impl Hub {
         }
     }
 
-    fn connect_known_devices(&mut self) {
-        let devices: Vec<Device> = self.endpoint.book().devices().to_vec();
-        for device in devices {
-            let addresses: Vec<Address> = device.addresses().iter().filter_map(|text| Address::parse(text, LISTEN_PORT)).collect();
-            if addresses.is_empty() || self.endpoint.is_linked(&device.public_key) || self.endpoint.is_dialing(&device.public_key) {
-                continue;
-            }
-            self.endpoint.connect(&device, addresses);
+    // Listed again now and then, since a VPN such as Tailscale may come up after listening started.
+    fn refresh_addresses(&mut self) {
+        let addresses = own_addresses();
+        if addresses != self.addresses {
+            self.dirty = true;
         }
+        self.endpoint.set_own_addresses(addresses.iter().filter_map(|text| Address::parse(text, LISTEN_PORT)).collect());
+        self.addresses = addresses;
     }
 
     fn offer_feeds(&mut self, key: &str) {

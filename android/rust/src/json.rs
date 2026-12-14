@@ -57,7 +57,7 @@ pub fn address(text: &str) -> Parsed<Address> {
     Address::parse(text, 0).ok_or_else(|| format!("'{text}' is not an address"))
 }
 
-fn addresses(value: &Value) -> Parsed<Vec<Address>> {
+pub fn addresses(value: &Value) -> Parsed<Vec<Address>> {
     value.as_array().ok_or("addresses is not a list")?.iter().map(|item| address(item.as_str().unwrap_or_default())).collect()
 }
 
@@ -298,7 +298,6 @@ pub fn event(event: &Event) -> Option<Value> {
         Event::LinkDown(d) => json!({ "event": "linkDown", "device": device(d) }),
         Event::LinkResumed(d) => json!({ "event": "linkResumed", "device": device(d) }),
         Event::Feeds(d, feeds) => json!({ "event": "control", "device": device(d), "control": control(&Control::FeedList(feeds.clone())) }),
-        Event::Addresses(d, list) => json!({ "event": "control", "device": device(d), "control": control(&Control::Addresses(list.clone())) }),
         Event::Subscribe(d, request) => json!({ "event": "control", "device": device(d), "control": control(&Control::Subscribe(request.clone())) }),
         Event::SubscribeRefused { device: d, stream_id, reason } => {
             json!({ "event": "control", "device": device(d), "control": control(&Control::SubscribeRefused { stream_id: *stream_id, reason: *reason }) })

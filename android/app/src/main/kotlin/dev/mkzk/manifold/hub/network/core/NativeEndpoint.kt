@@ -44,8 +44,6 @@ internal class NativeEndpoint(
 
         fun onFeeds(device: Device, feeds: List<FeedInfo>) {}
 
-        fun onAddresses(device: Device, addresses: List<Address>) {}
-
         fun onSubscribe(device: Device, request: Control.Subscribe) {}
 
         fun onSubscribeRefused(device: Device, refusal: Control.SubscribeRefused) {}
@@ -89,10 +87,7 @@ internal class NativeEndpoint(
 
     fun cancelPairing() = command("cancelPairing")
 
-    fun connect(device: Device, addresses: List<Address>) = command("connect") {
-        put("publicKey", device.publicKey)
-        put("addresses", JSONArray(addresses.map(Address::toString)))
-    }
+    fun setOwnAddresses(addresses: List<Address>) = command("setAddresses") { put("addresses", JSONArray(addresses.map(Address::toString))) }
 
     fun disconnect(publicKey: String) = command("disconnect") { put("publicKey", publicKey) }
 
@@ -108,19 +103,7 @@ internal class NativeEndpoint(
         put("send", on)
     }
 
-    fun reachedAt(publicKey: String, address: String) = command("reachedAt") {
-        put("publicKey", publicKey)
-        put("address", address)
-    }
-
-    fun alsoAt(publicKey: String, addresses: List<String>) = command("alsoAt") {
-        put("publicKey", publicKey)
-        put("addresses", JSONArray(addresses))
-    }
-
     fun sendFeeds(publicKey: String, feeds: List<FeedInfo>) = send(publicKey, Control.FeedList(feeds))
-
-    fun sendAddresses(publicKey: String, addresses: List<Address>) = send(publicKey, Control.Addresses(addresses))
 
     fun subscribe(publicKey: String, request: Control.Subscribe) = send(publicKey, request)
 
@@ -174,10 +157,6 @@ internal class NativeEndpoint(
         handle(Core.sendAudio(handle, clock(), publicKey, streamId, timestamp, frame))
 
     fun rttMs(publicKey: String): Float? = Core.rttMs(handle, publicKey).takeIf { it >= 0 }?.toFloat()
-
-    fun isLinked(publicKey: String) = Core.isLinked(handle, publicKey)
-
-    fun isDialing(publicKey: String) = Core.isDialing(handle, publicKey)
 
     // What arrives is from anyone on the network, so a failure in the core is logged rather than allowed to stop the network thread.
     fun onDatagram(from: Address, datagram: ByteArray) {
@@ -248,7 +227,6 @@ internal class NativeEndpoint(
             "copied" -> find(event.getString("publicKey"))?.let { listener.onCopied(it, event.getInt("streamId"), event.getString("text")) }
             "control" -> when (val control = controlOf(event.getJSONObject("control"))) {
                 is Control.FeedList -> listener.onFeeds(device, control.feeds)
-                is Control.Addresses -> listener.onAddresses(device, control.addresses)
                 is Control.Subscribe -> listener.onSubscribe(device, control)
                 is Control.SubscribeRefused -> listener.onSubscribeRefused(device, control)
                 is Control.Unsubscribe -> listener.onUnsubscribe(device, control.streamId)

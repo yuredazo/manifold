@@ -4,7 +4,7 @@ mod streams;
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JString};
 use jni::sys::{jboolean, jbyteArray, jdouble, jint, jlong, jstring};
-use json::{Parsed, address, device, device_from, field, flag, number, text};
+use json::{Parsed, address, addresses, device, device_from, field, flag, number, text};
 use manifold_protocol::beacon::{self, Beacon};
 use manifold_protocol::clipboard::{self, Assembler};
 use manifold_protocol::control::Control;
@@ -146,12 +146,7 @@ impl Bridge {
             "pair" => endpoint.pair(address(&text(command, "address")?)?),
             "confirmPairing" => endpoint.confirm_pairing(flag(command, "accept")?),
             "cancelPairing" => endpoint.cancel_pairing(),
-            "connect" => {
-                let addresses = field(command, "addresses")?.as_array().ok_or("addresses is not a list")?.iter().map(|it| address(it.as_str().unwrap_or_default())).collect::<Parsed<Vec<Address>>>()?;
-                if let Some(device) = endpoint.book().find(&key()?).cloned() {
-                    endpoint.connect(&device, addresses);
-                }
-            }
+            "setAddresses" => endpoint.set_own_addresses(addresses(field(command, "addresses")?)?),
             "disconnect" => endpoint.disconnect(&key()?),
             "unpair" => endpoint.unpair(&key()?),
             "send" => endpoint.send_to(&key()?, &json::control_from(field(command, "control")?)?),
@@ -172,14 +167,6 @@ impl Bridge {
                     changed.send = send.unwrap_or(known.send);
                     changed
                 });
-            }
-            "reachedAt" => {
-                let at = text(command, "address")?;
-                endpoint.book_mut().update(&key()?, |known| known.reached_at(&at));
-            }
-            "alsoAt" => {
-                let told: Vec<String> = field(command, "addresses")?.as_array().ok_or("addresses is not a list")?.iter().filter_map(|it| it.as_str().map(str::to_string)).collect();
-                endpoint.book_mut().update(&key()?, |known| known.also_at(&told));
             }
             "remove" => endpoint.book_mut().remove(&key()?),
             other => return Err(format!("no command called {other}")),
@@ -469,16 +456,6 @@ pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_sendAudio<'l
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_rttMs<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, public_key: JString<'l>) -> jdouble {
     guarded(&mut env, -1.0, |env| Ok(bridge(handle).endpoint.rtt_ms(&string(env, &public_key)?).unwrap_or(-1.0)))
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_isLinked<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, public_key: JString<'l>) -> jboolean {
-    guarded(&mut env, 0, |env| Ok(bridge(handle).endpoint.is_linked(&string(env, &public_key)?) as jboolean))
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_mkzk_manifold_hub_network_core_Core_isDialing<'l>(mut env: JNIEnv<'l>, _: JClass<'l>, handle: jlong, public_key: JString<'l>) -> jboolean {
-    guarded(&mut env, 0, |env| Ok(bridge(handle).endpoint.is_dialing(&string(env, &public_key)?) as jboolean))
 }
 
 #[unsafe(no_mangle)]

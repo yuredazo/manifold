@@ -1,7 +1,5 @@
-use super::{Hub, LINK_LOG, LISTEN_PORT, Pairing, local_timestamp, own_addresses};
-use manifold_protocol::control::Control;
+use super::{Hub, LINK_LOG, Pairing, local_timestamp};
 use manifold_protocol::endpoint::Event;
-use manifold_protocol::wire::Address;
 
 impl Hub {
     pub(super) fn event(&mut self, event: Event) {
@@ -14,23 +12,16 @@ impl Hub {
                 self.dirty = true;
             }
             Event::PairingFailed(reason) => self.set_pairing(Pairing::Failed(reason)),
-            Event::LinkUp(device, address) => {
+            Event::LinkUp(device, _) => {
                 let key = device.public_key;
                 if !self.online.contains(&key) {
                     self.online.push(key.clone());
                 }
-                let at = address.to_string();
-                self.endpoint.book_mut().update(&key, |known| known.reached_at(&at));
                 self.offer_feeds(&key);
-                // Listed again here, since a VPN such as Tailscale may have come up after listening started.
-                self.addresses = own_addresses();
-                let own: Vec<Address> = self.addresses.iter().filter_map(|text| Address::parse(text, LISTEN_PORT)).collect();
-                self.endpoint.send_to(&key, &Control::Addresses(own));
                 self.dirty = true;
             }
             Event::LinkDown(device) => {
                 let key = device.public_key;
-                self.redial_now = true;
                 self.online.retain(|known| *known != key);
                 self.remote_feeds.remove(&key);
                 self.refused.remove(&key);
@@ -44,10 +35,6 @@ impl Hub {
                 self.watching.on_feeds(&device, &feeds, &mut self.endpoint);
                 self.remote_feeds.insert(device.public_key, feeds);
                 self.dirty = true;
-            }
-            Event::Addresses(device, told) => {
-                let told: Vec<String> = told.iter().map(Address::to_string).collect();
-                self.endpoint.book_mut().update(&device.public_key, |known| known.also_at(&told));
             }
             Event::Subscribe(device, request) => self.sharing.on_subscribe(&device, &request, &mut self.endpoint),
             Event::SubscribeRefused { device, stream_id, reason } => {

@@ -48,10 +48,6 @@ internal object Core {
 
     @JvmStatic external fun rttMs(handle: Long, publicKey: String): Double
 
-    @JvmStatic external fun isLinked(handle: Long, publicKey: String): Boolean
-
-    @JvmStatic external fun isDialing(handle: Long, publicKey: String): Boolean
-
     @JvmStatic external fun newPrivateKey(): ByteArray
 
     @JvmStatic external fun publicKeyOf(privateKey: ByteArray): ByteArray
