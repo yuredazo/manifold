@@ -1,17 +1,19 @@
 use crate::capture::{Capture, ListPurpose, ShareKind, Shareable, StartRequest};
 use crate::hub::{Input as HubInput, now_ns};
 use crate::remote::{RemoteInput, Target};
-use manifold_protocol::clipboard::{self, Assembler};
-use manifold_protocol::control::{
-    Control, DEFAULT_FPS, FeedInfo, Input, MAX_ALPHA_HEIGHT, MAX_ALPHA_WIDTH, MAX_CLIPBOARD_BYTES, MAX_NAME_LENGTH, Refusal, Subscribe,
-};
+use manifold_protocol::control::{Control, DEFAULT_FPS, FeedInfo, MAX_ALPHA_HEIGHT, MAX_ALPHA_WIDTH, MAX_NAME_LENGTH, Refusal, Subscribe};
 use manifold_protocol::devices::Device;
 use manifold_protocol::endpoint::Endpoint;
 use manifold_protocol::stream::{RateControl, RetransmitStore};
 use manifold_protocol::video::{self, Frame};
-use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Sender;
+
+mod control;
+mod saved;
+
+use control::ClipboardSync;
+use saved::{decode_shares, encode_shares};
 
 const MAX_STREAMS_PER_DEVICE: usize = 4;
 const MAX_STREAMS: usize = 8;
@@ -22,8 +24,6 @@ const MIN_BITRATE_KBPS: u32 = 500;
 const MAX_BITRATE_KBPS: u32 = 20_000;
 const FLOOR_BITRATE_KBPS: u32 = 200;
 const CHECK_EVERY_MS: i64 = 2000;
-const MAX_SAVED_SHARES: usize = 32;
-const MAX_SAVED_TEXT: usize = 512;
 
 pub const SHARE_FRAME_RATES: [i32; 3] = [24, DEFAULT_FPS as i32, 60];
 
@@ -173,102 +173,6 @@ fn find_share<'a>(share: &SharedWindow, open: &[&'a Shareable]) -> Option<&'a Sh
     }
 }
 
-fn encode_shares(shares: &[SharedWindow]) -> String {
-    let list: Vec<Value> = shares
-        .iter()
-        .map(|window| {
-            let mut entry = Map::new();
-            entry.insert("name".into(), json!(window.feed_name));
-            entry.insert("title".into(), json!(window.title));
-            entry.insert("process".into(), json!(window.process));
-            entry.insert("class".into(), json!(window.window_class));
-            entry.insert("audio".into(), json!(window.with_audio));
-            entry.insert("display".into(), json!(window.kind == ShareKind::Display));
-            if window.kind == ShareKind::Camera {
-                entry.insert("camera".into(), json!(true));
-                entry.insert("device".into(), json!(window.device));
-            }
-            if matches!(window.kind, ShareKind::Spout | ShareKind::Lantern) {
-                entry.insert(if window.kind == ShareKind::Spout { "spout" } else { "lantern" }.into(), json!(true));
-                if !window.with_alpha {
-                    entry.insert("alpha".into(), json!(false));
-                }
-            }
-            if window.sound_only {
-                entry.insert("soundOnly".into(), json!(true));
-            }
-            if !window.show_cursor {
-                entry.insert("cursor".into(), json!(false));
-            }
-            if window.kind == ShareKind::Window {
-                entry.insert("titleBar".into(), json!(!window.hide_frame));
-            }
-            if window.frame_rate != DEFAULT_FPS as i32 {
-                entry.insert("fps".into(), json!(window.frame_rate));
-            }
-            Value::Object(entry)
-        })
-        .collect();
-    Value::Array(list).to_string()
-}
-
-// The file sits where other programs of the same user can write to it, so anything odd in it is skipped rather than trusted.
-fn decode_shares(text: Option<&str>) -> Vec<SharedWindow> {
-    let Some(Value::Array(entries)) = text.and_then(|text| serde_json::from_str::<Value>(text).ok()) else { return vec![] };
-    let mut shares: Vec<SharedWindow> = Vec::new();
-    for entry in entries.iter().filter_map(Value::as_object).take(MAX_SAVED_SHARES) {
-        let field = |key: &str| entry.get(key).and_then(Value::as_str).map(str::to_string);
-        let (Some(name), Some(title), Some(process), Some(window_class)) = (field("name"), field("title"), field("process"), field("class")) else {
-            continue;
-        };
-        if [&name, &title, &process, &window_class].iter().any(|value| value.len() > MAX_SAVED_TEXT) || name.is_empty() {
-            continue;
-        }
-        if shares.iter().any(|share| share.feed_name == name) {
-            continue;
-        }
-        let flag = |key: &str| entry.get(key).and_then(Value::as_bool);
-        let device = field("device");
-        if device.as_ref().is_some_and(|device| device.len() > MAX_SAVED_TEXT) {
-            continue;
-        }
-        let camera = flag("camera") == Some(true);
-        let spout = !camera && flag("spout") == Some(true);
-        let lantern = !camera && !spout && flag("lantern") == Some(true);
-        let gpu = spout || lantern;
-        let sound_only = flag("soundOnly") == Some(true) && !camera && !gpu;
-        let kind = if camera {
-            ShareKind::Camera
-        } else if spout {
-            ShareKind::Spout
-        } else if lantern {
-            ShareKind::Lantern
-        } else if flag("display") == Some(true) {
-            ShareKind::Display
-        } else {
-            ShareKind::Window
-        };
-        let fps = entry.get("fps").and_then(Value::as_i64).map(|fps| fps as i32).filter(|fps| SHARE_FRAME_RATES.contains(fps));
-        let mut window = SharedWindow::new(name, title, process, window_class, (flag("audio") == Some(true) || sound_only) && !camera && !gpu, kind);
-        window.sound_only = sound_only;
-        window.show_cursor = flag("cursor") != Some(false);
-        window.hide_frame = kind == ShareKind::Window && flag("titleBar") == Some(false);
-        window.with_alpha = gpu && flag("alpha") != Some(false);
-        window.frame_rate = if !camera && !sound_only { fps.unwrap_or(DEFAULT_FPS as i32) } else { DEFAULT_FPS as i32 };
-        window.device = device.unwrap_or_default();
-        shares.push(window);
-    }
-    shares
-}
-
-// last is the text both sides hold, sent or received, so a copy is never sent back to where it came from.
-#[derive(Default)]
-struct ClipboardSync {
-    parts: HashMap<(String, u16), Assembler>,
-    last: Option<String>,
-    seen_change: Option<u32>,
-    next_seq: u32,
-}
 
 pub struct ShareOptions {
     pub audio: bool,
@@ -319,137 +223,6 @@ impl Sharing {
     fn touched(&mut self, endpoint: &Endpoint) {
         self.changed = true;
         self.sync_remote(endpoint);
-    }
-
-    pub fn sync_remote(&mut self, endpoint: &Endpoint) {
-        let (shared, paused) = (&self.shared, self.paused);
-        self.remote.keep(|key, stream| {
-            !paused && endpoint.book().find(key).is_some_and(|device| shared.iter().any(|window| window.is_watched_by(key, stream) && Self::controllable(window, device)))
-        });
-    }
-
-    // Two polls in a row have to agree before the mode changes, so a brief hide does not flip it.
-    pub fn poll_capture(&mut self, endpoint: &mut Endpoint) {
-        let mut wanted: HashMap<(String, u16), bool> = HashMap::new();
-        for window in &mut self.shared {
-            let controllers: Vec<(String, u16)> = window
-                .watchers
-                .iter()
-                .filter(|watcher| endpoint.book().find(&watcher.device_key).is_some_and(|device| Self::controllable(window, device)))
-                .map(|watcher| (watcher.device_key.clone(), watcher.stream_id))
-                .collect();
-            if controllers.is_empty() || self.paused {
-                window.cursor_captured = false;
-                window.capture_votes = 0;
-                continue;
-            }
-            let target = window.target();
-            // Alt held from the other device frees a game's cursor on purpose, to click its menus, so it does not end game mode.
-            let holds_alt = controllers.iter().any(|(device_key, stream_id)| self.remote.holds_alt(device_key, *stream_id));
-            // A cursor Windows hid for typing from the other device must not start game mode; a game already in it keeps it.
-            let typed = !window.cursor_captured && controllers.iter().any(|(device_key, stream_id)| self.remote.typed_since_move(device_key, *stream_id));
-            if holds_alt || target.cursor_captured(!typed) == window.cursor_captured {
-                window.capture_votes = 0;
-            } else {
-                window.capture_votes += 1;
-                if window.capture_votes >= 2 {
-                    window.cursor_captured = !window.cursor_captured;
-                    window.capture_votes = 0;
-                }
-            }
-            for key in controllers {
-                wanted.insert(key, window.cursor_captured);
-            }
-        }
-        for ((device_key, stream_id), captured) in &wanted {
-            if self.told_captured.get(&(device_key.clone(), *stream_id)) != Some(captured) {
-                endpoint.send_to(device_key, &Control::PointerCaptured { stream_id: *stream_id, captured: *captured });
-            }
-        }
-        self.told_captured = wanted;
-    }
-
-    pub fn on_input(&mut self, device: &Device, input: &Input) {
-        let stream_id = input.stream_id();
-        let window = self.shared.iter().find(|window| window.is_watched_by(&device.public_key, stream_id) && Self::controllable(window, device));
-        let Some(window) = window.filter(|_| !self.paused) else { return };
-        self.remote.apply(&device.public_key, &window.target(), input);
-    }
-
-    pub fn on_clipboard(&mut self, device: &Device, stream_id: u16, seq: u32, part: u16, count: u16, data: Vec<u8>) {
-        let allowed = !self.paused
-            && device.clipboard
-            && self.shared.iter().any(|window| window.is_watched_by(&device.public_key, stream_id) && Self::controllable(window, device));
-        if !allowed {
-            return;
-        }
-        let Some(text) = self.clipboard.parts.entry((device.public_key.clone(), stream_id)).or_default().add(seq, part, count, data) else { return };
-        if self.clipboard.last.as_deref() != Some(text.as_str()) {
-            crate::system::copy_text(&text);
-            self.clipboard.last = Some(text);
-        }
-    }
-
-    // What was on the clipboard when control began stays on the PC; only later copies are sent.
-    pub fn poll_clipboard(&mut self, endpoint: &mut Endpoint) {
-        let mut targets: Vec<(String, u16)> = Vec::new();
-        for window in self.shared.iter().filter(|_| !self.paused) {
-            for watcher in &window.watchers {
-                let allowed = endpoint.book().find(&watcher.device_key).is_some_and(|device| device.clipboard && Self::controllable(window, device));
-                if allowed {
-                    targets.push((watcher.device_key.clone(), watcher.stream_id));
-                }
-            }
-        }
-        if targets.is_empty() {
-            self.clipboard.seen_change = None;
-            self.clipboard.parts.clear();
-            return;
-        }
-        let Some(change) = crate::system::clipboard_change() else { return };
-        if self.clipboard.seen_change.replace(change).is_none_or(|before| before == change) {
-            return;
-        }
-        let Some(text) = crate::system::clipboard_text(MAX_CLIPBOARD_BYTES) else { return };
-        if self.clipboard.last.as_deref() == Some(text.as_str()) {
-            return;
-        }
-        self.clipboard.next_seq = self.clipboard.next_seq.wrapping_add(1);
-        for (device_key, stream_id) in targets {
-            for part in clipboard::parts(stream_id, self.clipboard.next_seq, &text).unwrap_or_default() {
-                endpoint.send_to(&device_key, &part);
-            }
-        }
-        self.clipboard.last = Some(text);
-    }
-
-    pub fn on_rumble(&mut self, device_key: &str, stream_id: u16, pad: u8, large: u8, small: u8, endpoint: &mut Endpoint) {
-        if self.remote.set_rumble(device_key, stream_id, pad, large, small) {
-            endpoint.send_to(device_key, &Control::Rumble { stream_id, pad, large, small });
-        }
-    }
-
-    pub fn repeat_rumble(&self, endpoint: &mut Endpoint) {
-        for (device_key, stream_id, pad, large, small) in self.remote.rumbles() {
-            endpoint.send_to(&device_key, &Control::Rumble { stream_id, pad, large, small });
-        }
-    }
-
-    pub fn pads_need_driver(&self) -> bool {
-        self.remote.pads_need_driver()
-    }
-
-    pub fn controllers(&self, endpoint: &Endpoint) -> Vec<(String, String, String)> {
-        let mut out: Vec<(String, String, String)> = Vec::new();
-        for window in &self.shared {
-            for watcher in &window.watchers {
-                let Some(device) = endpoint.book().find(&watcher.device_key) else { continue };
-                if Self::controllable(window, device) && !out.iter().any(|(key, _, label)| *key == device.public_key && label == window.label()) {
-                    out.push((device.public_key.clone(), device.name.clone(), window.label().to_string()));
-                }
-            }
-        }
-        out
     }
 
     fn allowed(window: &SharedWindow, device: &Device) -> bool {
@@ -910,30 +683,10 @@ fn ticks(timestamp: i64) -> i32 {
 mod tests {
     use super::*;
 
-    fn lantern_share(alpha: bool) -> SharedWindow {
+    pub(super) fn lantern_share(alpha: bool) -> SharedWindow {
         let mut share = SharedWindow::new("Model".into(), "Amayadori".into(), String::new(), String::new(), false, ShareKind::Lantern);
         share.with_alpha = alpha;
         share
-    }
-
-    #[test]
-    fn a_lantern_share_comes_back_as_lantern_with_its_transparency() {
-        for alpha in [true, false] {
-            let loaded = decode_shares(Some(&encode_shares(&[lantern_share(alpha)])));
-            assert_eq!(loaded.len(), 1);
-            assert_eq!(loaded[0].kind, ShareKind::Lantern);
-            assert_eq!(loaded[0].title, "Amayadori");
-            assert_eq!(loaded[0].with_alpha, alpha);
-            assert!(!loaded[0].with_audio);
-        }
-    }
-
-    #[test]
-    fn a_saved_lantern_share_never_asks_for_sound() {
-        let text = r#"[{"name":"Model","title":"Amayadori","process":"","class":"","audio":true,"soundOnly":true,"lantern":true}]"#;
-        let loaded = decode_shares(Some(text));
-        assert_eq!(loaded[0].kind, ShareKind::Lantern);
-        assert!(!loaded[0].with_audio && !loaded[0].sound_only);
     }
 
     #[test]
