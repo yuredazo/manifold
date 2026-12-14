@@ -27,8 +27,8 @@ pub fn installed() -> bool {
     system::task_starts_this_copy(TASK_NAME)
 }
 
-// Runs as administrator: from the elevated child the hub starts, or when an older hub is moved over.
-pub fn install() -> i32 {
+// Runs as administrator, in the elevated child the hub starts.
+fn install() -> i32 {
     if !system::in_program_files() {
         return 2;
     }

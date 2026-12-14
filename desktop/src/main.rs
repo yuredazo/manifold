@@ -25,7 +25,6 @@ use windows::core::PCWSTR;
 
 // A hub started hidden has no window to bring back but the tray icon, so it always has one.
 static STARTED_HIDDEN: AtomicBool = AtomicBool::new(false);
-const OLD_TASK: &str = "Manifold";
 
 // iced reports a window by winit's id, which on Windows is the window handle.
 pub fn set_window_icon(raw: u64) {
@@ -37,18 +36,6 @@ pub fn set_window_icon(raw: u64) {
             SendMessageW(window, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(LPARAM(icon.0 as isize)));
         }
     }
-}
-
-// Earlier versions could run the whole hub as administrator, started at sign-in by a task. A hub started with those
-// rights moves that setup over once and starts again with Explorer's, so the hub itself never runs elevated.
-fn leave_elevation(hidden: bool) -> bool {
-    if system::task_exists(OLD_TASK) && system::delete_task(OLD_TASK) {
-        system::set_autostart(true);
-    }
-    if store::take_run_as_admin(&store::Storage::open()) {
-        admin::install();
-    }
-    system::start_as_user(if hidden { system::HIDDEN_FLAG } else { "" })
 }
 
 fn run(hidden: bool, instance: instance::Instance) {
@@ -93,7 +80,8 @@ fn main() {
         std::process::exit(code);
     }
     let hidden = arguments.iter().any(|arg| arg == system::HIDDEN_FLAG);
-    if system::is_elevated() && leave_elevation(hidden) {
+    // The hub itself never runs elevated; elevated work lives in the admin input helper and the secure desktop service.
+    if system::is_elevated() && system::start_as_user(if hidden { system::HIDDEN_FLAG } else { "" }) {
         return;
     }
     // Two hubs would fight over the UDP port and the identity file, so a second launch only brings up the first.

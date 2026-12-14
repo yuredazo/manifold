@@ -119,7 +119,6 @@ fn take_blob(blob: CRYPT_INTEGER_BLOB) -> Vec<u8> {
 const TRAY_KEY: &str = "close.tray";
 const CAMERAS_KEY: &str = "share.cameras";
 const PROFILE_KEY: &str = "stream.profile";
-const ADMIN_KEY: &str = "run.admin";
 pub const LISTENING_KEY: &str = "listening";
 
 pub struct Settings {
@@ -158,13 +157,4 @@ impl Settings {
     fn write_flag(&self, key: &str, on: bool) {
         self.storage.write(key, if on { "on" } else { "off" });
     }
-}
-
-// Earlier versions ran the whole hub as administrator when this was on. It is read once, when moving that setup over.
-pub fn take_run_as_admin(storage: &Storage) -> bool {
-    let on = storage.read(ADMIN_KEY).as_deref() == Some("on");
-    if on {
-        storage.write(ADMIN_KEY, "off");
-    }
-    on
 }

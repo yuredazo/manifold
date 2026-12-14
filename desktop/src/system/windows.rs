@@ -326,10 +326,6 @@ pub fn task_starts_this_copy(name: &str) -> bool {
     schtasks(&["/Query", "/TN", name, "/XML"]).is_some_and(|xml| xml.contains(&escape_xml(&exe)))
 }
 
-pub fn task_exists(name: &str) -> bool {
-    schtasks(&["/Query", "/TN", name]).is_some()
-}
-
 pub fn delete_task(name: &str) -> bool {
     schtasks(&["/Delete", "/F", "/TN", name]).is_some()
 }
