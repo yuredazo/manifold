@@ -49,7 +49,7 @@ fn control_messages_match_the_fixture() {
     check("control_refused", &encode(7, &Control::SubscribeRefused { stream_id: 9, reason: Refusal::NotShared }));
     check("control_ack", &encode_ack(77));
     check("control_confirm", &encode(6, &Control::PairConfirm));
-    check("control_addresses", &encode(9, &Control::Addresses(vec![Address::new("100.77.195.122", 47200), Address::new("192.168.0.100", 8000)])));
+    check("control_addresses", &encode(9, &Control::Addresses(vec![Address::new("100.64.0.7", 47200), Address::new("192.168.0.100", 8000)])));
     check("control_pointer", &encode(10, &Control::Input(Input::Pointer { stream_id: 9, seq: 3, x: 32768, y: 65535 })));
     check("control_motion", &encode(11, &Control::Input(Input::Motion { stream_id: 9, dx: -5, dy: 300 })));
     check("control_button", &encode(12, &Control::Input(Input::Button { stream_id: 9, seq: 4, button: MouseButton::Right, down: true, at: Some((100, 200)) })));

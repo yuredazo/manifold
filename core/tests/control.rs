@@ -302,7 +302,7 @@ fn a_truncated_subscribe_is_refused_without_panicking() {
 
 #[test]
 fn addresses_survive_encoding_and_only_reachable_ones_are_kept() {
-    let tailscale = Address::new("100.77.195.122", 47200);
+    let tailscale = Address::new("100.64.0.7", 47200);
     let lan = Address::new("192.168.0.100", 47200);
     let sent = Control::Addresses(vec![tailscale.clone(), lan.clone(), Address::new("phone.local", 47200)]);
     assert_eq!(round_trip(&sent), Some(Control::Addresses(vec![tailscale, lan.clone()])));

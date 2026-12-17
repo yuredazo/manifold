@@ -46,8 +46,8 @@ The code is in `android/app/src/main/kotlin/dev/mkzk/manifold/hub/`, one package
 
 | Path | What it does |
 | --- | --- |
-| `desktop/src/hub.rs` | `Hub`, the network thread. It owns the socket, the `Endpoint`, `Sharing` and `Watching`, and publishes a `Snapshot` for the window. |
-| `desktop/src/sharing.rs` | Offers windows, displays, cameras, and Spout and Lantern senders, and finds a saved share again. |
+| `desktop/src/hub` | `Hub`, the network thread. It owns the socket, the `Endpoint`, `Sharing` and `Watching`, and publishes a `Snapshot` for the window. |
+| `desktop/src/sharing` | Offers windows, displays, cameras, and Spout and Lantern senders, and finds a saved share again. |
 | `desktop/src/watching.rs`, `desktop/src/player` | Rebuild frames and play each feed in its own window. |
 | `desktop/src/remote` | Applies a phone's mouse, keyboard and controller input. |
 | `desktop/src/view`, `desktop/assets` | The window, drawn with iced, and its fonts and icons. |

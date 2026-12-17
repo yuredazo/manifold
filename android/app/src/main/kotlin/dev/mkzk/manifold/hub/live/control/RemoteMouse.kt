@@ -176,7 +176,7 @@ internal fun rememberLoupe(view: View?): (Offset?) -> Unit {
 }
 
 // Copies whole frames from the feed's surface, so the keyboard over the picture never shows, and crops while drawing:
-// a source rect handed to PixelCopy came out squashed and off-centre on the TECNO.
+// a source rect handed to PixelCopy came out squashed and off-centre on some phones.
 @Composable
 internal fun ZoomStrip(surface: Surface?, feedWidth: Int, feedHeight: Int, picture: Rect, aim: Offset, modifier: Modifier = Modifier) {
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }

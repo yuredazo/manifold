@@ -879,7 +879,7 @@ fn a_hello_that_arrives_twice_brings_up_one_working_link() {
 #[test]
 fn a_new_link_tells_the_other_device_where_this_one_listens() {
     let mut world = unpaired_world();
-    let tailscale = Address::new("100.77.195.122", 47200);
+    let tailscale = Address::new("100.64.0.7", 47200);
     let own = tailscale.clone();
     world.with(ALPHA, |endpoint| endpoint.set_own_addresses(vec![own]));
     world.pair(ALPHA, BETA);
