@@ -4,6 +4,8 @@ Hubs on different devices pair and share feeds over UDP port 47200. A feed from 
 
 There is no relay and no NAT traversal. To reach a hub from outside its network, forward UDP port 47200 to it and type its public address. Paired devices tell each other every address they listen on, VPN addresses such as Tailscale's included, and later dial all of them.
 
+The first address that answers carries the link. While that is a VPN or public address, each hub also sends a round-trip probe to the device's private addresses every 3 seconds, and moves the link to one that answers. If the address in use goes silent for 2.5 seconds, the other known ones are probed the same way. The session and its streams carry on through a move.
+
 ## Pairing and identity
 
 Every hub has a long-term X25519 key pair, and a device is identified by the SHA-256 of its public key. The private key is stored encrypted, with an Android Keystore key on Android and with DPAPI on Windows. If it cannot be decrypted, for instance after app data was copied to another device, the hub makes a new identity and has to be paired again.

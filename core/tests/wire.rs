@@ -45,6 +45,22 @@ fn unusable_addresses_are_refused() {
 }
 
 #[test]
+fn only_private_addresses_count_as_local() {
+    for (host, local) in [
+        ("192.168.1.23", true),
+        ("10.1.2.3", true),
+        ("172.16.0.4", true),
+        ("169.254.10.1", true),
+        ("172.32.0.4", false),
+        ("100.64.0.7", false),
+        ("203.0.113.9", false),
+        ("hub.example.com", false),
+    ] {
+        assert_eq!(Address::new(host, 47200).is_local(), local, "{host}");
+    }
+}
+
+#[test]
 fn an_audio_packet_survives_encoding() {
     let frame: Vec<u8> = (0..300).map(|i| i as u8).collect();
     let decoded = audio::decode(&audio::encode(65_535, -1_000, &frame)).unwrap();

@@ -2,7 +2,7 @@ use manifold_protocol::control::{Control, FeedInfo, Refusal, Subscribe};
 use manifold_protocol::crypto::{KeyPair, to_hex};
 use manifold_protocol::devices::{Device, DeviceBook, Identity};
 use manifold_protocol::endpoint::{
-    CONFIRM_TIMEOUT_MS, Endpoint, Event, HANDSHAKE_TIMEOUT_MS, LINK_TIMEOUT_MS, MAX_HANDSHAKE_RESENDS, PAIRING_WINDOW_MS, PROBE_INTERVAL_MS,
+    CONFIRM_TIMEOUT_MS, Endpoint, Event, HANDSHAKE_TIMEOUT_MS, LINK_TIMEOUT_MS, MAX_HANDSHAKE_RESENDS, PAIRING_WINDOW_MS, PING_INTERVAL_MS, PROBE_INTERVAL_MS,
     REDIAL_EVERY_MS,
 };
 use manifold_protocol::session::TYPE_DATA;
@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 struct Node {
     address: Address,
+    vpn: Address,
     identity: Identity,
     stored: Arc<Mutex<Option<String>>>,
     endpoint: Endpoint,
@@ -106,9 +107,11 @@ impl World {
         let identity = Identity { keys: KeyPair::generate(), name: name.to_string() };
         let stored = Arc::new(Mutex::new(None));
         let address = Address::new(host, 4000);
+        let vpn = Address::new(host.replace("10.0.0.", "100.64.0."), 4000);
         let endpoint = self.endpoint(&identity, &stored);
-        self.nodes.push(Node { address: address.clone(), identity, stored, endpoint, events: Vec::new() });
+        self.nodes.push(Node { address: address.clone(), vpn: vpn.clone(), identity, stored, endpoint, events: Vec::new() });
         self.routes.insert(address, self.nodes.len() - 1);
+        self.routes.insert(vpn, self.nodes.len() - 1);
         self.nodes.len() - 1
     }
 
@@ -127,10 +130,11 @@ impl World {
     }
 
     fn collect(&mut self, node: usize) {
-        let from = self.nodes[node].address.clone();
+        let (local, vpn) = (self.nodes[node].address.clone(), self.nodes[node].vpn.clone());
         let mut outgoing = self.nodes[node].endpoint.take_outgoing();
         outgoing.extend(self.nodes[node].endpoint.take_media());
         for (to, bytes) in outgoing {
+            let from = if to.host.starts_with("100.64.") { vpn.clone() } else { local.clone() };
             self.log.push(Sent { from: from.clone(), to: to.clone(), bytes: bytes.clone() });
             self.queue.push_back((from.clone(), to, bytes));
         }
@@ -898,4 +902,108 @@ fn a_link_that_drops_is_dialed_again() {
     world.cut = false;
     world.advance(REDIAL_EVERY_MS + 2_000);
     assert!(world.linked_both(ALPHA, BETA));
+}
+
+fn leave_local(world: &mut World, node: usize) {
+    let address = world.address(node);
+    world.routes.remove(&address);
+}
+
+fn return_to_local(world: &mut World, node: usize) {
+    let address = world.address(node);
+    world.routes.insert(address, node);
+}
+
+fn world_linked_over_vpn() -> World {
+    let mut world = unpaired_world();
+    for node in [ALPHA, BETA] {
+        let own = vec![world.nodes[node].address.clone(), world.nodes[node].vpn.clone()];
+        world.with(node, |endpoint| endpoint.set_own_addresses(own));
+    }
+    world.pair(ALPHA, BETA);
+    world.with(ALPHA, |endpoint| endpoint.confirm_pairing(true));
+    world.with(BETA, |endpoint| endpoint.confirm_pairing(true));
+    world.pump();
+    leave_local(&mut world, ALPHA);
+    leave_local(&mut world, BETA);
+    world.restart(ALPHA);
+    world.restart(BETA);
+    world.advance(2 * REDIAL_EVERY_MS);
+    assert!(world.linked_both(ALPHA, BETA));
+    world.nodes.iter_mut().for_each(|node| node.events.clear());
+    world
+}
+
+fn video_goes_to(world: &mut World) -> [Address; 2] {
+    [(ALPHA, BETA), (BETA, ALPHA)].map(|(from, to)| {
+        let key = world.pk(to);
+        world.with(from, |endpoint| endpoint.send_video(&key, 1, &[vec![7; 64]]));
+        let sent = world.log.last().unwrap().to.clone();
+        world.pump();
+        sent
+    })
+}
+
+#[test]
+fn a_link_over_a_vpn_moves_to_the_local_network_without_dropping() {
+    let mut world = world_linked_over_vpn();
+    let (vpns, locals) = ([BETA, ALPHA].map(|node| world.nodes[node].vpn.clone()), [BETA, ALPHA].map(|node| world.address(node)));
+    assert_eq!(video_goes_to(&mut world), vpns);
+
+    return_to_local(&mut world, ALPHA);
+    return_to_local(&mut world, BETA);
+    world.advance(PING_INTERVAL_MS + 200);
+
+    assert_eq!(video_goes_to(&mut world), locals);
+    for node in [ALPHA, BETA] {
+        assert_eq!(world.nodes[node].links_down(), 0);
+        assert_eq!(world.nodes[node].logs().len(), 1, "{:?}", world.nodes[node].logs());
+    }
+    let beta = world.nodes[ALPHA].device(&world.nodes[BETA]);
+    assert_eq!(beta.address, Some(world.address(BETA).to_string()));
+}
+
+#[test]
+fn a_local_path_that_works_one_way_only_does_not_take_the_link() {
+    let mut world = world_linked_over_vpn();
+    let vpns = [BETA, ALPHA].map(|node| world.nodes[node].vpn.clone());
+    return_to_local(&mut world, BETA);
+
+    for _ in 0..5 {
+        world.advance(PING_INTERVAL_MS);
+        assert_eq!(video_goes_to(&mut world), vpns);
+    }
+    assert_eq!(world.nodes[ALPHA].video().len() + world.nodes[BETA].video().len(), 10);
+}
+
+#[test]
+fn a_late_packet_from_the_vpn_does_not_pull_a_local_link_back() {
+    let mut world = world_linked_over_vpn();
+    let (key, vpn) = (world.pk(BETA), world.nodes[ALPHA].vpn.clone());
+    world.nodes[ALPHA].endpoint.send_video(&key, 1, &[vec![7; 64]]);
+    let late = world.nodes[ALPHA].endpoint.take_media().remove(0).1;
+    return_to_local(&mut world, ALPHA);
+    return_to_local(&mut world, BETA);
+    world.advance(PING_INTERVAL_MS + 200);
+
+    world.with(BETA, |endpoint| endpoint.on_datagram(vpn, &late));
+
+    assert_eq!(world.nodes[BETA].video().len(), 1);
+    assert_eq!(video_goes_to(&mut world), [world.address(BETA), world.address(ALPHA)]);
+}
+
+#[test]
+fn a_link_whose_local_network_is_gone_goes_back_to_the_vpn_before_it_times_out() {
+    let mut world = world_linked_over_vpn();
+    let vpns = [BETA, ALPHA].map(|node| world.nodes[node].vpn.clone());
+    return_to_local(&mut world, ALPHA);
+    return_to_local(&mut world, BETA);
+    world.advance(PING_INTERVAL_MS + 200);
+
+    leave_local(&mut world, ALPHA);
+    leave_local(&mut world, BETA);
+    world.advance(2 * PING_INTERVAL_MS + 200);
+
+    assert_eq!(video_goes_to(&mut world), vpns);
+    assert_eq!(world.nodes[ALPHA].links_down() + world.nodes[BETA].links_down(), 0);
 }

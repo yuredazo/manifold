@@ -64,6 +64,7 @@ struct Link {
     session: Session,
     control: ControlChannel,
     heard: i64,
+    heard_at_address: i64,
     pinged: i64,
     probed: i64,
     // Negative until the first reply.
@@ -470,7 +471,13 @@ impl Endpoint {
         let Some((stream, payload)) = link.session.open(datagram) else { return };
         let silent_for = now - link.heard;
         link.heard = now;
-        link.address = from;
+        // A local path and a VPN can both deliver for a while, so the link changes between them only on proof or silence.
+        if from.is_local() == link.address.is_local() || now - link.heard_at_address > RESUME_AFTER_SILENCE_MS {
+            link.address = from.clone();
+        }
+        if from == link.address {
+            link.heard_at_address = now;
+        }
         let public_key = link.public_key.clone();
         let is_current = self.current.get(&public_key) == Some(&index);
         if silent_for > RESUME_AFTER_SILENCE_MS && is_current && let Some(device) = self.book.find(&public_key).cloned() {
@@ -486,7 +493,7 @@ impl Endpoint {
                     self.transmit_control(index, &reply);
                 }
                 if let Some(control) = received.message {
-                    self.handle_control(index, control);
+                    self.handle_control(index, from, control);
                 }
             }
             StreamKind::Video if is_current => {
@@ -504,7 +511,7 @@ impl Endpoint {
         }
     }
 
-    fn handle_control(&mut self, index: i32, control: Control) {
+    fn handle_control(&mut self, index: i32, from: Address, control: Control) {
         if self.pairing.as_ref().is_some_and(|current| current.link == Some(index)) {
             match control {
                 Control::PairConfirm => {
@@ -534,10 +541,15 @@ impl Endpoint {
             Control::Rumble { stream_id, pad, large, small } => Event::Rumble { device, stream_id, pad, large, small },
             Control::Clipboard { stream_id, seq, part, count, data } => Event::Clipboard { device, stream_id, seq, part, count, data },
             Control::TimeRequest(sent_at) => {
-                self.send_control(index, &Control::TimeReply(sent_at));
+                let beyond = !self.links[&index].address.is_local();
+                self.send_control_at(index, &Control::TimeReply(sent_at), &from);
+                if beyond && from.is_local() {
+                    self.send_control_at(index, &Control::TimeRequest((self.clock)()), &from);
+                }
                 return;
             }
             Control::TimeReply(sent_at) => {
+                self.move_to_local(index, from);
                 self.measure_rtt(index, sent_at);
                 return;
             }
@@ -672,6 +684,38 @@ impl Endpoint {
         if ping {
             self.links.get_mut(&index).unwrap().pinged = now;
             self.send_control(index, &Control::Ping);
+            self.try_other_addresses(index, now);
+        }
+    }
+
+    fn try_other_addresses(&mut self, index: i32, now: i64) {
+        let link = &self.links[&index];
+        let silent = now - link.heard_at_address > RESUME_AFTER_SILENCE_MS;
+        if link.address.is_local() && !silent {
+            return;
+        }
+        let Some(device) = self.book.find(&link.public_key) else { return };
+        let known = device.addresses().into_iter().filter_map(|text| Address::parse(&text, LISTEN_PORT));
+        let others: Vec<Address> = known.filter(|address| *address != link.address && (silent || address.is_local())).collect();
+        for address in others {
+            self.send_control_at(index, &Control::TimeRequest(now), &address);
+        }
+    }
+
+    fn move_to_local(&mut self, index: i32, from: Address) {
+        let now = (self.clock)();
+        let Some(link) = self.links.get_mut(&index) else { return };
+        if link.address.is_local() || !from.is_local() {
+            return;
+        }
+        link.address = from.clone();
+        link.heard_at_address = now;
+        link.rtt_samples.clear();
+        let public_key = link.public_key.clone();
+        let at = from.to_string();
+        self.book.update(&public_key, |known| known.reached_at(&at));
+        if let Some(device) = self.book.find(&public_key) {
+            self.events.push(Event::Log(format!("link to {} moved to {at}", device.name)));
         }
     }
 
@@ -744,6 +788,7 @@ impl Endpoint {
             session,
             control: ControlChannel::default(),
             heard: now,
+            heard_at_address: now,
             pinged: now,
             probed: 0,
             rtt_ms: -1.0,
@@ -758,6 +803,14 @@ impl Endpoint {
         let Some(link) = self.links.get_mut(&index) else { return };
         let bytes = link.control.send(control, now);
         self.transmit_control(index, &bytes);
+    }
+
+    fn send_control_at(&mut self, index: i32, control: &Control, to: &Address) {
+        let now = (self.clock)();
+        let Some(link) = self.links.get_mut(&index) else { return };
+        let bytes = link.control.send(control, now);
+        let sealed = link.session.seal(StreamKind::Control, &bytes);
+        self.outgoing.push((to.clone(), sealed));
     }
 
     fn transmit_control(&mut self, index: i32, payload: &[u8]) {

@@ -1,5 +1,6 @@
 use crate::session::{HEADER_LENGTH, TYPE_DATA};
 use std::fmt;
+use std::net::Ipv4Addr;
 
 pub const LISTEN_PORT: u16 = 47200;
 
@@ -27,6 +28,11 @@ impl Address {
             return None;
         }
         Some(Self::new(host, port))
+    }
+
+    // Tailscale hands out 100.64.0.0/10, which is not a private range, so its addresses count as outside.
+    pub fn is_local(&self) -> bool {
+        self.host.parse::<Ipv4Addr>().is_ok_and(|ip| ip.is_private() || ip.is_link_local() || ip.is_loopback())
     }
 }
 
