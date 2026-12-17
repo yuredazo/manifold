@@ -27,6 +27,9 @@ const CHECK_EVERY_MS: i64 = 2000;
 
 pub const SHARE_FRAME_RATES: [i32; 3] = [24, DEFAULT_FPS as i32, 60];
 
+// This PC watches its own shares as one more watcher, under a key no paired device can have.
+const HERE: &str = "";
+
 pub struct Watcher {
     pub device_key: String,
     pub stream_id: u16,
@@ -38,6 +41,18 @@ impl Watcher {
     fn is_stream(&self, device_key: &str, stream_id: u16) -> bool {
         self.device_key == device_key && self.stream_id == stream_id
     }
+
+    fn here(&self) -> bool {
+        self.device_key == HERE
+    }
+}
+
+pub struct OwnView {
+    pub label: String,
+    pub width: u16,
+    pub height: u16,
+    pub alpha: bool,
+    pub fps: u8,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -82,6 +97,7 @@ pub struct SharedWindow {
     pub watchers: Vec<Watcher>,
     store: RetransmitStore,
     capturing: bool,
+    encoder_kbps: u32,
     stream_width: i32,
     stream_height: i32,
     cursor_captured: bool,
@@ -101,6 +117,19 @@ impl SharedWindow {
 
     fn is_watched_by(&self, device_key: &str, stream_id: u16) -> bool {
         self.watchers.iter().any(|watcher| watcher.is_stream(device_key, stream_id))
+    }
+
+    pub fn device_watchers(&self) -> usize {
+        self.watchers.iter().filter(|watcher| !watcher.here()).count()
+    }
+
+    pub fn watched_here(&self) -> bool {
+        self.watchers.iter().any(Watcher::here)
+    }
+
+    fn target_kbps(&self) -> Option<u32> {
+        let devices = self.watchers.iter().filter(|watcher| !watcher.here()).map(|watcher| watcher.rate.kbps).min();
+        devices.or_else(|| self.watchers.iter().find(|watcher| watcher.here()).map(|watcher| watcher.rate.kbps))
     }
 
     fn target(&self) -> Target {
@@ -129,6 +158,7 @@ impl SharedWindow {
             watchers: Vec::new(),
             store: RetransmitStore::default(),
             capturing: false,
+            encoder_kbps: 0,
             stream_width: 0,
             stream_height: 0,
             cursor_captured: false,
@@ -475,13 +505,13 @@ impl Sharing {
         let replacing = self.shared[index].is_watched_by(device_key, request.stream_id);
         let alpha = request.alpha && self.shared[index].with_alpha;
         if self.shared[index].capturing && self.shared[index].capturing_alpha != alpha {
-            if self.shared[index].watchers.iter().any(|watcher| !watcher.is_stream(device_key, request.stream_id)) {
+            let here = device_key == HERE;
+            if self.shared[index].watchers.iter().any(|watcher| !watcher.is_stream(device_key, request.stream_id) && (here || !watcher.here())) {
                 return Some(Refusal::Busy);
             }
             self.stop_capture(index);
         }
-        let all: Vec<&Watcher> = self.shared.iter().flat_map(|window| window.watchers.iter()).collect();
-        if !replacing && (all.len() >= MAX_STREAMS || all.iter().filter(|watcher| watcher.device_key == device_key).count() >= MAX_STREAMS_PER_DEVICE) {
+        if !replacing && self.at_stream_limit(device_key) {
             return Some(Refusal::Busy);
         }
         let max_kbps = (request.bitrate_kbps as u32).clamp(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS);
@@ -496,11 +526,13 @@ impl Sharing {
         });
         if window.capturing {
             self.capture.keyframe(window.handle);
+            self.retune(index);
             self.touched(endpoint);
             return None;
         }
         window.capturing = true;
         window.capturing_alpha = alpha;
+        window.encoder_kbps = window.target_kbps().unwrap_or(max_kbps);
         let (max_width, max_height) = if alpha { (MAX_ALPHA_WIDTH as i32, MAX_ALPHA_HEIGHT as i32) } else { (MAX_SIZE, MAX_SIZE) };
         window.stream_width = (request.width as i32).clamp(MIN_SIZE, max_width);
         window.stream_height = (request.height as i32).clamp(MIN_SIZE, max_height);
@@ -513,7 +545,7 @@ impl Sharing {
             handle: window.handle,
             width: window.stream_width,
             height: window.stream_height,
-            bitrate_kbps: max_kbps as i32,
+            bitrate_kbps: window.encoder_kbps as i32,
             audio: window.sound.heard(),
             picture: window.sound.picture(),
             cursor: window.show_cursor,
@@ -526,6 +558,59 @@ impl Sharing {
         None
     }
 
+    // Sound is left out: played on this PC, it would be captured again.
+    pub fn own_view(&self, feed: &str) -> Option<OwnView> {
+        let window = &self.shared[self.named(feed)?];
+        if self.paused || !window.present() || !window.sound.picture() {
+            return None;
+        }
+        let alpha = if window.capturing { window.capturing_alpha } else { window.with_alpha };
+        let (max_width, max_height) = if alpha { (MAX_ALPHA_WIDTH as i32, MAX_ALPHA_HEIGHT as i32) } else { (MAX_SIZE, MAX_SIZE) };
+        Some(OwnView {
+            label: window.label().to_string(),
+            width: if window.width > 0 { window.width } else { 1280 }.clamp(MIN_SIZE, max_width) as u16,
+            height: if window.height > 0 { window.height } else { 720 }.clamp(MIN_SIZE, max_height) as u16,
+            alpha,
+            fps: window.frame_rate as u8,
+        })
+    }
+
+    pub fn can_watch_here(&self, feed: &str) -> bool {
+        self.own_view(feed).is_some() && !self.at_stream_limit(HERE)
+    }
+
+    fn at_stream_limit(&self, device_key: &str) -> bool {
+        let counted: Vec<&Watcher> = self.shared.iter().flat_map(|window| window.watchers.iter()).filter(|watcher| device_key == HERE || !watcher.here()).collect();
+        counted.len() >= MAX_STREAMS || counted.iter().filter(|watcher| watcher.device_key == device_key).count() >= MAX_STREAMS_PER_DEVICE
+    }
+
+    pub fn watch_here(&mut self, feed: &str, stream_id: u16, view: &OwnView, bitrate_kbps: u16, endpoint: &Endpoint) -> bool {
+        let request = Subscribe {
+            stream_id,
+            feed: feed.to_string(),
+            width: view.width,
+            height: view.height,
+            bitrate_kbps,
+            audio: false,
+            fps: view.fps,
+            alpha: view.alpha,
+        };
+        self.subscribe(HERE, &request, endpoint).is_none()
+    }
+
+    pub fn stop_watching_here(&mut self, feed: &str, endpoint: &Endpoint) {
+        self.drop_watchers(endpoint, |window, watcher| watcher.here() && window.feed_name == feed);
+    }
+
+    pub fn here_stream(&self, handle: i64) -> Option<(u16, bool)> {
+        let window = &self.shared[self.by_handle(handle)?];
+        window.watchers.iter().find(|watcher| watcher.here()).map(|watcher| (watcher.stream_id, window.capturing_alpha))
+    }
+
+    pub fn is_watched_here(&self, feed: &str) -> bool {
+        self.named(feed).is_some_and(|index| self.shared[index].watched_here())
+    }
+
     pub fn on_started(&mut self, handle: i64, ok: bool, endpoint: &mut Endpoint) {
         if ok {
             return;
@@ -536,7 +621,7 @@ impl Sharing {
             return;
         }
         window.capturing = false;
-        for watcher in window.watchers.drain(..) {
+        for watcher in window.watchers.drain(..).filter(|watcher| !watcher.here()) {
             endpoint.send_to(&watcher.device_key, &Control::SubscribeRefused { stream_id: watcher.stream_id, reason: Refusal::Failed });
         }
         let feed = &window.feed_name;
@@ -575,16 +660,23 @@ impl Sharing {
 
     pub fn on_report(&mut self, device_key: &str, stream_id: u16, fragments: u16, resend_requests: u16, lost_frames: u16) {
         let now = now_ns();
-        for window in &mut self.shared {
-            let mut lowered = false;
-            for watcher in window.watchers.iter_mut().filter(|watcher| watcher.is_stream(device_key, stream_id)) {
-                lowered |= watcher.rate.on_report(fragments, resend_requests, lost_frames, now).is_some();
+        for index in 0..self.shared.len() {
+            let mut changed = false;
+            for watcher in self.shared[index].watchers.iter_mut().filter(|watcher| watcher.is_stream(device_key, stream_id)) {
+                changed |= watcher.rate.on_report(fragments, resend_requests, lost_frames, now).is_some();
             }
-            // One encoder serves every watcher of a window, so it has to suit the one with the poorest link.
-            if lowered && window.capturing {
-                let kbps = window.watchers.iter().map(|watcher| watcher.rate.kbps).min().unwrap_or(FLOOR_BITRATE_KBPS);
-                self.capture.bitrate(window.handle, kbps as i32);
+            if changed {
+                self.retune(index);
             }
+        }
+    }
+
+    fn retune(&mut self, index: usize) {
+        let window = &mut self.shared[index];
+        let Some(kbps) = window.target_kbps() else { return };
+        if window.capturing && kbps != window.encoder_kbps {
+            window.encoder_kbps = kbps;
+            self.capture.bitrate(window.handle, kbps as i32);
         }
     }
 
@@ -615,6 +707,8 @@ impl Sharing {
             window.watchers = watchers;
             if dropped && self.shared[index].watchers.is_empty() {
                 self.stop_capture(index);
+            } else if dropped {
+                self.retune(index);
             }
             changed |= dropped;
         }
@@ -623,12 +717,8 @@ impl Sharing {
         }
     }
 
-    pub fn drop_all(&mut self, endpoint: &Endpoint) {
-        for index in 0..self.shared.len() {
-            self.shared[index].watchers.clear();
-            self.stop_capture(index);
-        }
-        self.touched(endpoint);
+    pub fn drop_devices(&mut self, endpoint: &Endpoint) {
+        self.drop_watchers(endpoint, |_, watcher| !watcher.here());
     }
 
     pub fn on_video(&mut self, handle: i64, timestamp: i64, keyframe: bool, encoded: Vec<u8>, endpoint: &mut Endpoint) {
@@ -640,7 +730,7 @@ impl Sharing {
         let id = window.next_frame;
         window.next_frame = id.wrapping_add(1);
         let fragments = video::split(&Frame { id, timestamp: ticks(timestamp), keyframe, encoded });
-        for watcher in &window.watchers {
+        for watcher in window.watchers.iter().filter(|watcher| !watcher.here()) {
             endpoint.send_video(&watcher.device_key, watcher.stream_id, &fragments);
         }
         window.store.remember(id, fragments, now_ns());
@@ -715,6 +805,116 @@ mod tests {
         let same = listed("Amayadori", ShareKind::Lantern);
         assert!(find_share(&share, &[&spout, &other]).is_none());
         assert_eq!(find_share(&share, &[&spout, &other, &same]).map(|entry| entry.kind), Some(ShareKind::Lantern));
+    }
+
+    fn watcher(device_key: &str, stream_id: u16, kbps: u32) -> Watcher {
+        Watcher { device_key: device_key.into(), stream_id, wants_sound: false, rate: RateControl::new(FLOOR_BITRATE_KBPS, kbps) }
+    }
+
+    const NO_WINDOW: i64 = 7;
+
+    fn sharing_with(share: SharedWindow) -> Sharing {
+        let (out, _inputs) = std::sync::mpsc::channel();
+        let mut sharing = Sharing::new(Capture::new(out.clone()), out, None, |_| {});
+        sharing.shared.push(SharedWindow { handle: NO_WINDOW, ..share });
+        sharing
+    }
+
+    fn endpoint() -> Endpoint {
+        let identity = manifold_protocol::devices::Identity { keys: manifold_protocol::crypto::KeyPair::generate(), name: "PC".into() };
+        Endpoint::new(identity, manifold_protocol::devices::DeviceBook::new(None, |_| {}), || 0, || 0)
+    }
+
+    fn capturing(sharing: &mut Sharing, alpha: bool, watchers: Vec<Watcher>) {
+        let window = &mut sharing.shared[0];
+        window.capturing = true;
+        window.capturing_alpha = alpha;
+        window.watchers = watchers;
+        window.encoder_kbps = window.target_kbps().unwrap_or(0);
+    }
+
+    #[test]
+    fn watching_here_is_not_counted_as_a_device() {
+        let mut share = lantern_share(false);
+        share.watchers = vec![watcher("phone", 1, 2000), watcher(HERE, 2, 2000)];
+        assert_eq!(share.device_watchers(), 1);
+        assert!(share.watched_here());
+        share.watchers.retain(|watcher| !watcher.here());
+        assert!(!share.watched_here());
+    }
+
+    #[test]
+    fn the_encoder_suits_the_poorest_device_and_rises_when_it_leaves() {
+        let mut sharing = sharing_with(lantern_share(false));
+        let endpoint = endpoint();
+        capturing(&mut sharing, false, vec![watcher("slow", 1, 800), watcher("fast", 1, 3000), watcher(HERE, 2, 1000)]);
+        assert_eq!(sharing.shared[0].encoder_kbps, 800);
+        sharing.unsubscribe("slow", 1, &endpoint);
+        assert_eq!(sharing.shared[0].encoder_kbps, 3000);
+        sharing.unsubscribe("fast", 1, &endpoint);
+        assert_eq!(sharing.shared[0].encoder_kbps, 1000);
+    }
+
+    #[test]
+    fn a_device_joining_a_running_capture_retunes_the_encoder() {
+        let mut sharing = sharing_with(lantern_share(false));
+        let endpoint = endpoint();
+        capturing(&mut sharing, false, vec![watcher(HERE, 2, 4000)]);
+        assert_eq!(sharing.subscribe("phone", &Subscribe::new(1, "Model", 1280, 720, 1500), &endpoint), None);
+        assert_eq!(sharing.shared[0].encoder_kbps, 1500);
+        assert_eq!(sharing.subscribe("tablet", &Subscribe::new(1, "Model", 1280, 720, 900), &endpoint), None);
+        assert_eq!(sharing.shared[0].encoder_kbps, 900);
+    }
+
+    #[test]
+    fn watching_here_never_turns_a_device_away() {
+        let mut sharing = sharing_with(lantern_share(true));
+        let endpoint = endpoint();
+        let opaque = Subscribe::new(1, "Model", 1280, 720, 2000);
+        let with_alpha = Subscribe { alpha: true, ..Subscribe::new(1, "Model", 1280, 720, 2000) };
+        capturing(&mut sharing, true, vec![watcher(HERE, 2, 2000)]);
+        assert_eq!(sharing.subscribe("phone", &opaque, &endpoint), None);
+        assert!(!sharing.shared[0].capturing_alpha);
+        assert!(sharing.is_watched_here("Model"));
+        assert_eq!(sharing.here_stream(NO_WINDOW), Some((2, false)));
+        assert_eq!(sharing.subscribe("tablet", &with_alpha, &endpoint), Some(Refusal::Busy));
+        assert_eq!(sharing.subscribe(HERE, &Subscribe { stream_id: 3, ..with_alpha }, &endpoint), Some(Refusal::Busy));
+    }
+
+    #[test]
+    fn watching_here_never_takes_a_place_a_device_could_have() {
+        let mut sharing = sharing_with(lantern_share(false));
+        let devices: Vec<Watcher> = (1..=4).map(|id| watcher("phone", id, 2000)).chain((1..=3).map(|id| watcher("tablet", id, 2000))).collect();
+        sharing.shared[0].watchers = devices;
+        assert!(sharing.can_watch_here("Model"));
+        sharing.shared[0].watchers.push(watcher(HERE, 9, 2000));
+        assert!(!sharing.at_stream_limit("laptop"));
+        assert!(!sharing.can_watch_here("Model"));
+        sharing.shared[0].watchers.push(watcher("tablet", 4, 2000));
+        assert!(sharing.at_stream_limit("laptop"));
+        sharing.shared[0].watchers = (1..=4).map(|id| watcher(HERE, id, 2000)).collect();
+        assert!(!sharing.can_watch_here("Model"));
+        assert!(!sharing.at_stream_limit("laptop"));
+    }
+
+    #[test]
+    fn only_a_shown_picture_can_be_watched_here() {
+        let mut sharing = sharing_with(lantern_share(true));
+        let view = sharing.own_view("Model").expect("a present picture share can be watched here");
+        assert!(view.alpha);
+        assert_eq!((view.width, view.height), (1280, 720));
+        (sharing.shared[0].width, sharing.shared[0].height) = (0, 0);
+        let view = sharing.own_view("Model").expect("a sender of unknown size can be watched here");
+        assert_eq!((view.width, view.height), (1280, 720));
+        sharing.shared[0].sound = Sound::Only;
+        assert!(sharing.own_view("Model").is_none());
+        sharing.shared[0].sound = Sound::With;
+        sharing.paused = true;
+        assert!(sharing.own_view("Model").is_none());
+        sharing.paused = false;
+        sharing.shared[0].handle = 0;
+        assert!(sharing.own_view("Model").is_none());
+        assert!(sharing.own_view("Missing").is_none());
     }
 
     #[test]

@@ -169,9 +169,12 @@ internal fun RemoteKeyboard(send: (RemoteAction) -> Unit, modifier: Modifier = M
                         pressed.add(cap.usage)
                         send(RemoteAction.Key(cap.usage, true))
                         haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        tryAwaitRelease()
-                        pressed.remove(cap.usage)
-                        send(RemoteAction.Key(cap.usage, false))
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            pressed.remove(cap.usage)
+                            send(RemoteAction.Key(cap.usage, false))
+                        }
                     })
                 },
             contentAlignment = Alignment.Center,

@@ -80,15 +80,18 @@ internal fun DirectionPad(send: (RemoteAction) -> Unit, modifier: Modifier = Mod
                 down.consume()
                 origin = down.position
                 thumb = down.position
-                while (true) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    change.consume()
-                    if (!change.pressed) break
-                    thumb = change.position
-                    point(sliceAt(change.position - down.position, radius))
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        if (!change.pressed) break
+                        thumb = change.position
+                        point(sliceAt(change.position - down.position, radius))
+                    }
+                } finally {
+                    point(null)
+                    origin = null
                 }
-                point(null)
-                origin = null
             }
         },
     ) {

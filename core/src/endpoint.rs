@@ -369,10 +369,11 @@ impl Endpoint {
         if payload.len() < 8 {
             return;
         }
-        // Both devices dialing at once would leave each holding a different session. The device
-        // with the smaller key keeps its own attempt; the other drops its own and answers.
-        if self.dialing.contains_key(&device.public_key) {
-            if to_hex(&self.identity.keys.public) < device.public_key {
+        // Both devices dialing at once would leave each holding a different session. The smaller key keeps its own
+        // attempt, unless that went unanswered and this hello comes from an address it does not dial, as after a DHCP change.
+        if let Some(attempt) = self.dialing.get(&device.public_key) {
+            let unreachable = attempt.attempts > 1 && !attempt.addresses.contains(&from);
+            if to_hex(&self.identity.keys.public) < device.public_key && !unreachable {
                 return;
             }
             self.dialing.remove(&device.public_key);

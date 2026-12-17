@@ -73,30 +73,33 @@ fn link<'a>(glyph: &'static [u8], title: &'a str, trailing: &'static [u8], on_pr
 
 const NEEDS_PROGRAM_FILES: &str = "Needs Manifold in Program Files";
 
-fn admin_detail(snapshot: &Snapshot) -> Option<&'static str> {
+// Always a line, empty when there is nothing to say, so the row keeps its height when the switch turns on.
+fn admin_detail(snapshot: &Snapshot) -> &'static str {
     if !snapshot.in_program_files {
-        return Some(NEEDS_PROGRAM_FILES);
+        return NEEDS_PROGRAM_FILES;
     }
     let helper = snapshot.admin_input;
     match (helper.busy, helper.failed) {
-        (true, _) => Some("Waiting for Windows"),
-        (false, Some(true)) => Some("Could not set up the helper"),
-        (false, Some(false)) => Some("Could not remove the helper"),
-        (false, None) => helper.on.then_some("Programs you run could control them too"),
+        (true, _) => "Waiting for Windows",
+        (false, Some(true)) => "Could not set up the helper",
+        (false, Some(false)) => "Could not remove the helper",
+        (false, None) if helper.on => "Programs you run could control them too",
+        (false, None) => "",
     }
 }
 
-fn secure_detail(snapshot: &Snapshot) -> Option<&'static str> {
+fn secure_detail(snapshot: &Snapshot) -> &'static str {
     if !snapshot.in_program_files {
-        return Some(NEEDS_PROGRAM_FILES);
+        return NEEDS_PROGRAM_FILES;
     }
     let helper = snapshot.secure_desktop;
     match (helper.busy, helper.failed, snapshot.secure_outdated) {
-        (true, _, _) => Some("Waiting for Windows"),
-        (false, Some(true), _) => Some("Could not install the service"),
-        (false, Some(false), _) => Some("Could not remove the service"),
-        (false, None, true) => Some("Switch off and on to update the service"),
-        (false, None, false) => helper.on.then_some("Devices you allow can answer them"),
+        (true, _, _) => "Waiting for Windows",
+        (false, Some(true), _) => "Could not install the service",
+        (false, Some(false), _) => "Could not remove the service",
+        (false, None, true) => "Switch off and on to update the service",
+        (false, None, false) if helper.on => "Devices you allow can answer them",
+        (false, None, false) => "",
     }
 }
 
@@ -116,8 +119,8 @@ pub fn view(snapshot: &Snapshot) -> Body<'_> {
         vec![
             toggle(icons::POWER, "Start with Windows", None, snapshot.autostart, Setting::Autostart, true),
             toggle(icons::PANEL_BOTTOM, "Keep running in the tray", None, snapshot.close_to_tray, Setting::Tray, true),
-            toggle(icons::SHIELD, "Control programs run as administrator", admin_detail(snapshot), snapshot.admin_input.on, Setting::AdminInput, snapshot.in_program_files && !snapshot.admin_input.busy),
-            toggle(icons::LOCK, "Show UAC prompts and lock screen", secure_detail(snapshot), snapshot.secure_desktop.on, Setting::SecureDesktop, snapshot.in_program_files && !snapshot.secure_desktop.busy),
+            toggle(icons::SHIELD, "Control programs run as administrator", Some(admin_detail(snapshot)), snapshot.admin_input.on, Setting::AdminInput, snapshot.in_program_files && !snapshot.admin_input.busy),
+            toggle(icons::LOCK, "Show UAC prompts and lock screen", Some(secure_detail(snapshot)), snapshot.secure_desktop.on, Setting::SecureDesktop, snapshot.in_program_files && !snapshot.secure_desktop.busy),
         ],
     );
     let sharing = group("Sharing", vec![toggle(icons::CAMERA, "Offer cameras", None, snapshot.offer_cameras, Setting::Cameras, true)]);

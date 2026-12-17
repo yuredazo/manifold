@@ -65,6 +65,8 @@ pub struct ShareView {
     pub detail: String,
     pub kind: ShareKind,
     pub watching: usize,
+    pub watched_here: bool,
+    pub can_watch_here: bool,
 }
 
 #[derive(Clone)]
@@ -77,6 +79,7 @@ pub struct Controller {
 #[derive(Clone)]
 pub struct Snapshot {
     pub listening: bool,
+    pub port_taken: bool,
     pub addresses: Vec<String>,
     pub fingerprint: String,
     pub pairing_left_ms: i64,
@@ -164,11 +167,14 @@ impl Hub {
                 label: window.label().to_string(),
                 detail: share_detail(window),
                 kind: window.kind,
-                watching: window.watchers.len(),
+                watching: window.device_watchers(),
+                watched_here: window.watched_here(),
+                can_watch_here: self.sharing.can_watch_here(&window.feed_name),
             })
             .collect();
         Snapshot {
             listening: self.listening.is_some(),
+            port_taken: self.port_taken,
             addresses: if self.listening.is_some() { self.addresses.clone() } else { vec![] },
             fingerprint: readable_fingerprint(&self.endpoint.identity().fingerprint()),
             pairing_left_ms: if self.pairing_open_until != 0 { (self.pairing_open_until - now).max(0) } else { 0 },
@@ -254,7 +260,7 @@ fn share_detail(window: &crate::sharing::SharedWindow) -> String {
         ShareKind::Camera => "camera",
         ShareKind::Spout | ShareKind::Lantern => "sender",
     };
-    parts.push(match (window.present(), window.watchers.len()) {
+    parts.push(match (window.present(), window.device_watchers()) {
         (false, _) => format!("waiting for the {kind}"),
         (true, 0) => "nobody watching".into(),
         (true, count) => format!("{count} watching"),

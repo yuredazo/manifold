@@ -47,6 +47,7 @@ class RegistryTest {
     private val appA = Owner(uid = 10_001, packageName = "app.a", label = "App A")
     private val appB = Owner(uid = 10_002, packageName = "app.b", label = "App B")
     private val viewer = Owner(uid = 10_003, packageName = "app.viewer", label = "Viewer")
+    private val picture = Surface(SurfaceTexture(0))
 
     private fun info(name: String, width: Int = 640, height: Int = 480) = SenderInfo().also {
         it.name = name
@@ -59,12 +60,12 @@ class RegistryTest {
     private fun Registry.watch(receiver: FakeReceiver, owner: Owner = viewer, name: String = "avatar"): String {
         addReceiver(receiver, owner)
         setAccess(owner.packageName, Access.ALLOWED)
-        return subscribe(receiver.key, owner.uid, name, null, 320, 240, null)!!
+        return subscribe(receiver.key, owner.uid, name, picture, 320, 240, null)!!
     }
 
     private fun Registry.watchUndecided(receiver: FakeReceiver, owner: Owner = viewer, name: String = "avatar"): String {
         addReceiver(receiver, owner)
-        return subscribe(receiver.key, owner.uid, name, null, 320, 240, null)!!
+        return subscribe(receiver.key, owner.uid, name, picture, 320, 240, null)!!
     }
 
     @Test
@@ -84,6 +85,53 @@ class RegistryTest {
 
         assertEquals(listOf<Surface?>(null), radio.surfaces)
         assertEquals(listOf<Surface?>(surface), screen.surfaces)
+    }
+
+    @Test
+    fun aSenderThatGainsAPictureHandsItsWatchersTheirSurfacesAgain() {
+        val registry = Registry()
+        val radio = FakeSender()
+        registry.addSender(radio, info("radio").also { it.sound = Sound.ONLY.wire }, appA)
+        val id = registry.watch(FakeReceiver(), name = "radio")
+
+        registry.updateSender(radio.key, info("radio").also { it.sound = Sound.WITH_PICTURE.wire }, appA.uid)
+
+        assertEquals(listOf(id), radio.revoked)
+        assertEquals(listOf(id, id), radio.delivered)
+        assertEquals(listOf(null, picture), radio.surfaces)
+    }
+
+    @Test
+    fun aSenderThatDropsItsPictureTakesTheSurfacesBack() {
+        val registry = Registry()
+        val screen = FakeSender()
+        registry.addSender(screen, info("screen").also { it.sound = Sound.WITH_PICTURE.wire }, appA)
+        val id = registry.watch(FakeReceiver(), name = "screen")
+
+        registry.updateSender(screen.key, info("screen").also { it.sound = Sound.ONLY.wire }, appA.uid)
+
+        assertEquals(listOf(id), screen.revoked)
+        assertEquals(listOf(picture, null), screen.surfaces)
+    }
+
+    @Test
+    fun aSubscriptionWithoutASurfaceOnlyEverReachesASoundOnlySender() {
+        val registry = Registry()
+        val sender = FakeSender()
+        registry.addSender(sender, info("radio").also { it.sound = Sound.WITH_PICTURE.wire }, appA)
+        val receiver = FakeReceiver()
+        registry.addReceiver(receiver, viewer)
+        registry.setAccess(viewer.packageName, Access.ALLOWED)
+        val id = registry.subscribe(receiver.key, viewer.uid, "radio", null, 1, 1, null)!!
+        assertTrue(sender.delivered.isEmpty())
+
+        registry.updateSender(sender.key, info("radio").also { it.sound = Sound.ONLY.wire }, appA.uid)
+        assertEquals(listOf(id), sender.delivered)
+
+        registry.updateSender(sender.key, info("radio").also { it.sound = Sound.WITH_PICTURE.wire }, appA.uid)
+        assertEquals(listOf(id), sender.revoked)
+        assertEquals(listOf(id), sender.delivered)
+        assertFalse(registry.state.value.subscriptions.single().live)
     }
 
     @Test
@@ -418,7 +466,7 @@ class RegistryTest {
         val receiver = FakeReceiver()
 
         registry.addReceiver(receiver, internal)
-        val id = registry.subscribe(receiver.key, 500, "avatar", null, 720, 1080, null)!!
+        val id = registry.subscribe(receiver.key, 500, "avatar", picture, 720, 1080, null)!!
 
         assertEquals(listOf(id), sender.delivered)
         assertEquals(Access.ALLOWED, receiver.access.single())

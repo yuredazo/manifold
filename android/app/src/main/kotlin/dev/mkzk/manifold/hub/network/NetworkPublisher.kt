@@ -99,7 +99,7 @@ internal class NetworkPublisher(
                     break
                 } catch (e: RuntimeException) {
                     if (attempt == ENCODER_SIZE_ATTEMPTS) {
-                        Log.w(TAG, "cannot encode '${feed.name}' for ${current.name}", e)
+                        Log.w(TAG, "cannot encode a stream", e)
                         return refuse(Control.Refusal.FAILED)
                     }
                     scale = minOf(scale, 1f) * ENCODER_SHRINK
@@ -112,7 +112,7 @@ internal class NetworkPublisher(
         val packer = if (alpha && encoder != null) try {
             AlphaPacker(width, height, encoder.surface)
         } catch (e: RuntimeException) {
-            Log.w(TAG, "cannot pack the alpha of '${feed.name}' for ${current.name}", e)
+            Log.w(TAG, "cannot pack the alpha of a stream", e)
             encoder.stop()
             return refuse(Control.Refusal.FAILED)
         } else null
@@ -152,7 +152,7 @@ internal class NetworkPublisher(
             }
         }
     } catch (e: RuntimeException) {
-        Log.w(TAG, "cannot encode sound for ${device.name}", e)
+        Log.w(TAG, "cannot encode sound", e)
         null
     }
 

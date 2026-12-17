@@ -82,7 +82,8 @@ class HubService : Service() {
             height: Int,
             audioSink: ParcelFileDescriptor?,
         ): String? {
-            val id = if (receiver == null || senderName == null || surface == null || !surface.isValid) {
+            val usable = surface?.isValid ?: (audioSink != null)
+            val id = if (receiver == null || senderName == null || !usable) {
                 null
             } else {
                 registry.subscribe(receiver.asBinder(), Binder.getCallingUid(), senderName, surface, width, height, audioSink)

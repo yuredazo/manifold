@@ -43,6 +43,7 @@ import dev.mkzk.manifold.hub.live.PreviewStats
 import dev.mkzk.manifold.hub.live.SourceStatus
 import dev.mkzk.manifold.hub.network.REMOTE_PREFIX
 import dev.mkzk.manifold.hub.network.ui.DevicesScreen
+import dev.mkzk.manifold.hub.network.ui.PairingDialog
 import dev.mkzk.manifold.hub.screen.ScreenShareRow
 import dev.mkzk.manifold.hub.settings.AcknowledgementsPage
 import dev.mkzk.manifold.hub.settings.SettingsPage
@@ -132,4 +133,5 @@ internal fun HubShell(
         }
     }
     snapshot.pending.firstOrNull()?.let { request -> key(request.packageName) { RequestModal(request, graph.registry) } }
+    PairingDialog(networkState.pairing, network)
 }

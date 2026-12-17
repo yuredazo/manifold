@@ -50,7 +50,7 @@ impl Storage {
             return;
         }
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let cut = text[text.len() / 2..].find('\n').map(|at| text.len() / 2 + at + 1);
+        let cut = text.as_bytes()[text.len() / 2..].iter().position(|&byte| byte == b'\n').map(|at| text.len() / 2 + at + 1);
         let _ = std::fs::write(&path, cut.map(|at| &text[at..]).unwrap_or(""));
     }
 

@@ -237,12 +237,16 @@ struct Page<'a, Message> {
 
 #[derive(Default)]
 struct PageState {
-    key: Option<usize>,
+    role: Option<(usize, bool)>,
     since: Option<Instant>,
     done: f32,
 }
 
 impl<Message> Page<'_, Message> {
+    fn role(&self) -> (usize, bool) {
+        (self.key, self.leaving.is_some())
+    }
+
     // Both pages run on the entering page's clock, so the old one stays in the view until the new one has arrived and
     // nothing snaps when it is dropped.
     fn placement(&self, done: f32) -> (f32, f32) {
@@ -298,9 +302,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Page<'_, Message> {
     ) {
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let state = tree.state.downcast_mut::<PageState>();
-            if state.key != Some(self.key) {
-                let still = state.key.is_none() && !self.moving;
-                *state = PageState { key: Some(self.key), since: None, done: if still || !animations_enabled() { 1.0 } else { 0.0 } };
+            if state.role != Some(self.role()) {
+                let still = state.role.is_none() && !self.moving;
+                *state = PageState { role: Some(self.role()), since: None, done: if still || !animations_enabled() { 1.0 } else { 0.0 } };
             }
             if state.done < 1.0 {
                 let since = *state.since.get_or_insert(*now);
@@ -324,7 +328,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Page<'_, Message> {
 
     fn draw(&self, tree: &Tree, renderer: &mut Renderer, theme: &Theme, style: &renderer::Style, layout: Layout<'_>, cursor: mouse::Cursor, viewport: &Rectangle) {
         let state = tree.state.downcast_ref::<PageState>();
-        let done = if state.key == Some(self.key) { state.done } else { 0.0 };
+        let done = if state.role == Some(self.role()) { state.done } else { 0.0 };
         let draw = |renderer: &mut Renderer| self.content.as_widget().draw(&tree.children[0], renderer, theme, style, layout, cursor, viewport);
         if done >= 1.0 && self.leaving.is_none() {
             draw(renderer);

@@ -46,6 +46,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -136,15 +138,23 @@ private enum class Naming { NewLayout, RenameLayout, DuplicateLayout, RenameButt
 @Composable
 internal fun ButtonEditor(store: ButtonLayouts, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
-    var selected by remember { mutableStateOf<Long?>(null) }
-    var allKeys by remember { mutableStateOf(false) }
-    var layoutsOpen by remember { mutableStateOf(false) }
-    var naming by remember { mutableStateOf<Naming?>(null) }
-    var deleting by remember { mutableStateOf(false) }
+    // Ids are handed out again when the layouts are loaded, so a selection is saved as the button's place in the layout.
+    val selection = remember(store) {
+        Saver<Long?, Int>(
+            save = { id -> store.current.buttons.indexOfFirst { it.id == id } },
+            restore = { place -> store.current.buttons.getOrNull(place)?.id },
+        )
+    }
+    var selected by rememberSaveable(stateSaver = selection) { mutableStateOf<Long?>(null) }
+    var allKeys by rememberSaveable { mutableStateOf(false) }
+    var layoutsOpen by rememberSaveable { mutableStateOf(false) }
+    var naming by rememberSaveable { mutableStateOf<Naming?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
-    var layoutOpacity by remember { mutableStateOf(false) }
-    var adding by remember { mutableStateOf(false) }
-    var buttonOpacity by remember { mutableStateOf(false) }
+    var layoutOpacity by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var buttonOpacity by rememberSaveable { mutableStateOf(false) }
+    BackHandler(onBack = onDone)
     val layout = store.current
     val chosen = layout.buttons.firstOrNull { it.id == selected }
     if (chosen == null) {
@@ -522,7 +532,7 @@ private fun NameBar(
     modifier: Modifier = Modifier,
     onDone: (String) -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial) }
+    var text by rememberSaveable { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {

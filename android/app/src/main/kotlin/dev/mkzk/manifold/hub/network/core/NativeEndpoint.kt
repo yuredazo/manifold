@@ -28,7 +28,7 @@ internal class NativeEndpoint(
     private val nanoClock: () -> Long = System::nanoTime,
 ) : AutoCloseable {
     interface Listener {
-        fun onPairingCode(address: Address, remoteName: String, code: String) {}
+        fun onPairingCode(remoteName: String, code: String) {}
 
         fun onPaired(device: Device) {}
 
@@ -215,7 +215,7 @@ internal class NativeEndpoint(
     private fun dispatch(event: JSONObject) {
         val device by lazy { deviceOf(event.getJSONObject("device")) }
         when (event.getString("event")) {
-            "pairingCode" -> listener.onPairingCode(addressOf(event.getString("address")), event.getString("remoteName"), event.getString("code"))
+            "pairingCode" -> listener.onPairingCode(event.getString("remoteName"), event.getString("code"))
             "paired" -> listener.onPaired(device)
             "pairingFailed" -> listener.onPairingFailed(event.getString("reason"))
             "linkUp" -> listener.onLinkUp(device)
@@ -268,8 +268,6 @@ private fun ByteBuffer.unsignedShort(): Int = short.toInt() and 0xFFFF
 private fun ByteBuffer.text(): String = ByteArray(unsignedShort()).also(::get).toString(Charsets.UTF_8)
 
 private fun ByteBuffer.bytes(): ByteArray = ByteArray(int).also(::get)
-
-private fun addressOf(text: String) = requireNotNull(Address.parse(text, 0)) { "the core sent '$text' as an address" }
 
 private fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject)
 

@@ -61,7 +61,7 @@ pub struct Renderer {
     constants: ID3D11Buffer,
     planes: Option<Planes>,
     shown: (u32, u32),
-    stacked: bool,
+    pub stacked: bool,
 }
 
 fn compile(entry: PCSTR, target: PCSTR) -> Result<Vec<u8>> {

@@ -25,6 +25,7 @@ const MAX_HEIGHT: f64 = 720.0;
 pub enum PlayerInput {
     Video { data: Vec<u8>, keyframe: bool },
     Audio(Vec<u8>),
+    Alpha(bool),
     Retitle(String),
     Resumed,
     Close,
@@ -39,6 +40,7 @@ pub struct PlayerConfig {
     pub sound_only: bool,
     pub with_audio: bool,
     pub audio_buffer_ms: usize,
+    pub hidden_from_capture: bool,
 }
 
 struct Wake(HANDLE);
@@ -154,6 +156,10 @@ fn open_window(config: &PlayerConfig) -> windows::core::Result<HWND> {
         )?
     };
     unsafe {
+        // Only a preview of this PC's own share: it may show the display it sits on, and other players stay capturable by OBS and the like.
+        if config.hidden_from_capture {
+            let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
+        }
         let _ = ShowWindow(window, SW_SHOWNORMAL);
     }
     Ok(window)
@@ -213,6 +219,13 @@ fn run(config: PlayerConfig, inputs: Receiver<PlayerInput>, wake: &Wake) -> wind
                         if decoder.decode(&frame, &mut pcm).is_ok() {
                             speaker.push(&pcm);
                         }
+                    }
+                }
+                Ok(PlayerInput::Alpha(alpha)) => {
+                    if let Some(shown) = picture.as_mut() {
+                        shown.renderer.stacked = alpha;
+                        shown.waiting_for_keyframe = true;
+                        decoded.clear();
                     }
                 }
                 Ok(PlayerInput::Retitle(title)) => {

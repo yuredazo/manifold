@@ -643,6 +643,23 @@ fn two_devices_dialing_at_the_same_time_end_up_with_one_working_link() {
 }
 
 #[test]
+fn a_device_whose_saved_address_went_stale_still_links_when_the_other_dials_in() {
+    let mut world = paired_world();
+    let (low, high) = if world.pk(ALPHA) < world.pk(BETA) { (ALPHA, BETA) } else { (BETA, ALPHA) };
+    world.restart(low);
+    world.restart(high);
+    let moved = Address::new("10.0.0.9", 4000);
+    world.routes.remove(&world.address(high));
+    world.routes.insert(moved.clone(), high);
+    world.nodes[high].address = moved.clone();
+
+    world.advance(2 * REDIAL_EVERY_MS);
+
+    assert!(world.linked_both(low, high));
+    assert_eq!(world.nodes[low].device(&world.nodes[high]).address, Some(moved.to_string()));
+}
+
+#[test]
 fn a_device_is_not_dialed_twice() {
     let mut world = paired_world();
     world.restart(ALPHA);

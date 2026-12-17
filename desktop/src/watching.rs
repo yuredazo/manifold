@@ -30,8 +30,16 @@ pub struct ViewerSession {
     report_lost_base: u64,
 }
 
+struct Preview {
+    stream_id: u16,
+    feed_name: String,
+    alpha: bool,
+    player: PlayerHandle,
+}
+
 pub struct Watching {
     pub sessions: Vec<ViewerSession>,
+    previews: Vec<Preview>,
     last_stream_id: u16,
     events: Sender<Input>,
     pub changed: bool,
@@ -43,7 +51,55 @@ fn saturate(value: u64) -> u16 {
 
 impl Watching {
     pub fn new(events: Sender<Input>) -> Self {
-        Self { sessions: Vec::new(), last_stream_id: 0, events, changed: false }
+        Self { sessions: Vec::new(), previews: Vec::new(), last_stream_id: 0, events, changed: false }
+    }
+
+    pub fn next_stream_id(&mut self) -> u16 {
+        self.last_stream_id = self.last_stream_id % 0xFFFF + 1;
+        self.last_stream_id
+    }
+
+    pub fn previewing(&self, feed: &str) -> bool {
+        self.previews.iter().any(|preview| preview.feed_name == feed)
+    }
+
+    pub fn preview(&mut self, stream_id: u16, feed: &str, title: String, width: u16, height: u16, alpha: bool) {
+        let config = PlayerConfig {
+            stream_id,
+            title,
+            width: width as u32,
+            height: height as u32,
+            alpha,
+            sound_only: false,
+            with_audio: false,
+            audio_buffer_ms: 0,
+            hidden_from_capture: true,
+        };
+        let player = player::spawn(config, self.events.clone());
+        self.previews.push(Preview { stream_id, feed_name: feed.to_string(), alpha, player });
+        self.changed = true;
+    }
+
+    pub fn preview_video(&mut self, stream_id: u16, alpha: bool, data: Vec<u8>, keyframe: bool) {
+        if let Some(preview) = self.previews.iter_mut().find(|preview| preview.stream_id == stream_id) {
+            if preview.alpha != alpha {
+                preview.alpha = alpha;
+                preview.player.send(PlayerInput::Alpha(alpha));
+            }
+            preview.player.send(PlayerInput::Video { data, keyframe });
+        }
+    }
+
+    pub fn close_preview(&mut self, stream_id: u16) -> Option<String> {
+        let index = self.previews.iter().position(|preview| preview.stream_id == stream_id)?;
+        self.changed = true;
+        Some(self.previews.remove(index).feed_name)
+    }
+
+    pub fn keep_previews(&mut self, keep: impl Fn(&str) -> bool) {
+        let before = self.previews.len();
+        self.previews.retain(|preview| keep(&preview.feed_name));
+        self.changed |= self.previews.len() != before;
     }
 
     pub fn of(&self, device_key: &str, feed: &str) -> Option<&ViewerSession> {
@@ -59,10 +115,8 @@ impl Watching {
         let width = if feed.width > 0 { feed.width } else { 1280 }.clamp(1, max_width);
         let height = if feed.height > 0 { feed.height } else { 720 }.clamp(1, max_height);
         let fps = if feed.fps > 0 { feed.fps.clamp(1, MAX_FPS) } else { DEFAULT_FPS };
-        let pixels = width as u64 * height as u64 * if alpha { 2 } else { 1 } * fps as u64;
-        let kbps = (pixels * 7 / 100 / 1000 * profile.bitrate_percent() as u64 / 100).clamp(500, 20_000) as u16;
-        self.last_stream_id = self.last_stream_id % 0xFFFF + 1;
-        let stream_id = self.last_stream_id;
+        let kbps = request_kbps(width, height, alpha, fps, profile);
+        let stream_id = self.next_stream_id();
         let title = format!("{} · {}", feed.label(), device.name);
         let player = player::spawn(
             PlayerConfig {
@@ -74,6 +128,7 @@ impl Watching {
                 sound_only: feed.sound_only,
                 with_audio: feed.has_audio,
                 audio_buffer_ms: audio_buffer_ms(profile),
+                hidden_from_capture: false,
             },
             self.events.clone(),
         );
@@ -216,6 +271,11 @@ impl Watching {
             }
         }
     }
+}
+
+pub fn request_kbps(width: u16, height: u16, alpha: bool, fps: u8, profile: StreamProfile) -> u16 {
+    let pixels = width as u64 * height as u64 * if alpha { 2 } else { 1 } * fps as u64;
+    (pixels * 7 / 100 / 1000 * profile.bitrate_percent() as u64 / 100).clamp(500, 20_000) as u16
 }
 
 // Sound has no frame buffer of its own, so its jitter buffer follows the same delay setting.

@@ -75,7 +75,7 @@ public class ManifoldReceiver @JvmOverloads constructor(
     /** One watched sender. Stays valid across hub restarts until [unsubscribe]. */
     public class Subscription internal constructor(
         public val senderName: String,
-        internal val surface: Surface,
+        internal val surface: Surface?,
         internal val width: Int,
         internal val height: Int,
         internal val audioSink: ParcelFileDescriptor?,
@@ -90,10 +90,12 @@ public class ManifoldReceiver @JvmOverloads constructor(
     private val state = AtomicReference(State.NEW)
     private var hub: IManifoldHub? = null
     private val wanted = LinkedHashSet<Subscription>()
+    @Volatile private var announced: List<Sender> = emptyList()
 
     private val callback = object : IManifoldReceiver.Stub() {
         override fun onSenders(senders: List<SenderInfo>) {
             val list = senders.map(::senderOf)
+            announced = list
             callbackExecutor.execute { listener.onSenders(list) }
         }
 
@@ -129,6 +131,7 @@ public class ManifoldReceiver @JvmOverloads constructor(
 
         override fun onHubLost() {
             hub = null
+            announced = emptyList()
             wanted.forEach { it.hubId = null }
             callbackExecutor.execute {
                 listener.onSenders(emptyList())
@@ -144,20 +147,26 @@ public class ManifoldReceiver @JvmOverloads constructor(
     }
 
     /**
-     * Watches [senderName], which may not be running yet. The sender draws into [surface]; with an
-     * [audioSink] it also writes [Manifold.AUDIO_SAMPLE_RATE] Hz stereo 16-bit PCM.
+     * Watches [senderName], which may not be running yet. The sender draws into [surface], which is null only for a
+     * [Sound.ONLY] sender; with an [audioSink] it also writes [Manifold.AUDIO_SAMPLE_RATE] Hz stereo 16-bit PCM.
      */
     @JvmOverloads
     public fun subscribe(
         senderName: String,
-        surface: Surface,
+        surface: Surface?,
         width: Int,
         height: Int,
         audioSink: ParcelFileDescriptor? = null,
     ): Subscription {
         check(state.get() != State.STOPPED) { "the receiver is stopped" }
         require(Manifold.isValidName(senderName)) { "invalid sender name" }
-        require(surface.isValid) { "the surface is not valid" }
+        if (surface == null) {
+            require(audioSink != null) { "without a surface there is only sound, so pass an audioSink" }
+            val known = announced.firstOrNull { it.name == senderName.trim() }
+            require(known == null || known.sound == Sound.ONLY) { "'${senderName.trim()}' has a picture, so it needs a surface" }
+        } else {
+            require(surface.isValid) { "the surface is not valid" }
+        }
         require(width in 1..Manifold.MAX_DIMENSION && height in 1..Manifold.MAX_DIMENSION) {
             "width and height must be between 1 and ${Manifold.MAX_DIMENSION}"
         }

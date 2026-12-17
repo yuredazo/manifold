@@ -285,6 +285,7 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
     }
 
     val shown = devices.firstOrNull { it.publicKey == openDevice }
+    if (openDevice != null && shown == null) openDevice = null
     if (shown != null) {
         DeviceSheet(
             network,
@@ -308,7 +309,6 @@ internal fun DevicesScreen(network: Network, streaming: StreamPreference, state:
             },
         )
     }
-    PairingDialog(state.pairing, network)
 }
 
 @Composable
@@ -490,7 +490,7 @@ private fun AddressDialog(onDismiss: () -> Unit, onPair: (String) -> Unit) {
 }
 
 @Composable
-private fun PairingDialog(pairing: PairingUi, network: Network) {
+internal fun PairingDialog(pairing: PairingUi, network: Network) {
     // A new state gets a new modal, so one closed by its button never lingers until the next state arrives.
     key(pairing) {
         when (pairing) {

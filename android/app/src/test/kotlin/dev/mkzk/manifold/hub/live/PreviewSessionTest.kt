@@ -1,5 +1,6 @@
 package dev.mkzk.manifold.hub.live
 
+import android.graphics.SurfaceTexture
 import android.os.ParcelFileDescriptor
 import android.view.Surface
 import dev.mkzk.manifold.SenderInfo
@@ -34,6 +35,7 @@ class PreviewSessionTest {
 
     private val hub = Owner(uid = 500, packageName = "dev.mkzk.manifold", label = "Preview")
     private val app = Owner(uid = 10_001, packageName = "app.a", label = "App A")
+    private val picture = Surface(SurfaceTexture(0))
 
     private fun info(name: String) = SenderInfo().also {
         it.name = name
@@ -47,7 +49,7 @@ class PreviewSessionTest {
         val sender = FakeSender()
         registry.addSender(sender, info("avatar"), app)
 
-        assertTrue(PreviewSession(registry, hub, "avatar").start(null, 320, 240))
+        assertTrue(PreviewSession(registry, hub, "avatar").start(picture, 320, 240))
 
         assertEquals(1, sender.delivered.size)
         val watcher = registry.state.value.subscriptions.single()
@@ -62,7 +64,7 @@ class PreviewSessionTest {
         val sender = FakeSender()
         registry.addSender(sender, info("avatar"), app)
 
-        PreviewSession(registry, hub, "avatar").start(null, 320, 240)
+        PreviewSession(registry, hub, "avatar").start(picture, 320, 240)
 
         assertNull(sender.audioSinks.single())
     }
@@ -73,7 +75,7 @@ class PreviewSessionTest {
         val sender = FakeSender()
         registry.addSender(sender, info("avatar"), app)
         val preview = PreviewSession(registry, hub, "avatar")
-        preview.start(null, 320, 240)
+        preview.start(picture, 320, 240)
 
         preview.stop()
 
@@ -86,7 +88,7 @@ class PreviewSessionTest {
         val registry = Registry(ownUid = hub.uid)
         registry.addSender(FakeSender(), info("avatar"), app)
         val preview = PreviewSession(registry, hub, "avatar")
-        preview.start(null, 320, 240)
+        preview.start(picture, 320, 240)
 
         preview.stop()
         preview.stop()
@@ -98,9 +100,9 @@ class PreviewSessionTest {
     fun startingTwiceIsAMistake() {
         val registry = Registry(ownUid = hub.uid)
         val preview = PreviewSession(registry, hub, "avatar")
-        preview.start(null, 320, 240)
+        preview.start(picture, 320, 240)
 
-        val failure = runCatching { preview.start(null, 320, 240) }.exceptionOrNull()
+        val failure = runCatching { preview.start(picture, 320, 240) }.exceptionOrNull()
 
         assertTrue(failure is IllegalStateException)
     }
@@ -110,7 +112,7 @@ class PreviewSessionTest {
         val registry = Registry(limits = Limits(maxSubscriptionsPerApp = 0), ownUid = hub.uid)
         val preview = PreviewSession(registry, hub, "avatar")
 
-        assertFalse(preview.start(null, 320, 240))
+        assertFalse(preview.start(picture, 320, 240))
 
         assertTrue(registry.state.value.subscriptions.isEmpty())
     }
@@ -118,7 +120,7 @@ class PreviewSessionTest {
     @Test
     fun aFeedThatIsNotThereYetIsWatchedOnceItAnnounces() {
         val registry = Registry(ownUid = hub.uid)
-        PreviewSession(registry, hub, "avatar").start(null, 320, 240)
+        PreviewSession(registry, hub, "avatar").start(picture, 320, 240)
         val sender = FakeSender()
 
         registry.addSender(sender, info("avatar"), app)

@@ -209,7 +209,7 @@ pub fn control_from(value: &Value) -> Parsed<Control> {
 // Only what the Android hub acts on. Video, audio, resend requests and clipboard parts are handled before this.
 pub fn event(event: &Event) -> Option<Value> {
     Some(match event {
-        Event::PairingCode { address, remote_name, code } => json!({ "event": "pairingCode", "address": address.to_string(), "remoteName": remote_name, "code": code }),
+        Event::PairingCode { remote_name, code, .. } => json!({ "event": "pairingCode", "remoteName": remote_name, "code": code }),
         Event::Paired(d) => json!({ "event": "paired", "device": device(d) }),
         Event::PairingFailed(reason) => json!({ "event": "pairingFailed", "reason": reason }),
         Event::LinkUp(d, _) => json!({ "event": "linkUp", "device": device(d) }),

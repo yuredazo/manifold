@@ -19,7 +19,7 @@ Defined in `android/sdk/src/main/aidl/dev/mkzk/manifold/`.
 | `unregisterSender(callback)` | Sender | Remove the feed. |
 | `registerReceiver(callback)` | Receiver | Start getting the sender list, pushed at once. |
 | `unregisterReceiver(callback)` | Receiver | Stop, and drop this receiver's subscriptions. |
-| `subscribe(receiver, senderName, surface, width, height, audioSink)` | Receiver | Watch a sender. Returns a subscription id, or null if refused. |
+| `subscribe(receiver, senderName, surface, width, height, audioSink)` | Receiver | Watch a sender. Returns a subscription id, or null if refused. Without a surface it takes only sound, needs an `audioSink` and reaches only a sound-only sender. |
 | `unsubscribe(subscriptionId)` | Receiver | Stop watching. |
 
 Callbacks from the hub are `oneway`: `IManifoldSender.onSubscribe(id, surface, width, height, audioSink)`, with a null surface for a sound-only feed, and `onUnsubscribe(id)`; `IManifoldReceiver.onSenders(list)`, always the full list, and `onAccess(id, access)` with 0 pending, 1 allowed or 2 blocked.

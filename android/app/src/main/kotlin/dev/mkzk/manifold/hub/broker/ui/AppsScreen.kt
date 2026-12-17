@@ -91,8 +91,10 @@ internal fun AppsScreen(registry: Registry, apps: List<AppRow>, pending: List<Pe
             }
         }
     }
-    apps.firstOrNull { it.packageName == chosen }?.let { app ->
-        AccessSheet(app, onPick = { registry.setAccess(app.packageName, it) }, onDismiss = { chosen = null })
+    val shown = apps.firstOrNull { it.packageName == chosen }
+    if (chosen != null && shown == null) chosen = null
+    if (shown != null) {
+        AccessSheet(shown, onPick = { registry.setAccess(shown.packageName, it) }, onDismiss = { chosen = null })
     }
 }
 

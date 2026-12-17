@@ -74,7 +74,7 @@
 
         <activity
             android:name=".app.HubActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:supportsPictureInPicture="true">
             <intent-filter>

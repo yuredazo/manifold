@@ -1,5 +1,6 @@
 use super::{Command, Hub, Input, LISTEN_PORT, Pairing, Permission, PublicAddress, now_ms};
 use crate::system;
+use crate::watching;
 use manifold_protocol::devices::Device;
 use manifold_protocol::endpoint::PAIRING_WINDOW_MS;
 use manifold_protocol::wire::Address;
@@ -17,6 +18,9 @@ impl Hub {
             }
             Command::OpenPairing => {
                 self.start();
+                if self.listening.is_none() {
+                    return;
+                }
                 self.endpoint.open_pairing(PAIRING_WINDOW_MS);
                 self.pairing_open_until = now_ms() + PAIRING_WINDOW_MS;
             }
@@ -81,6 +85,17 @@ impl Hub {
                 self.picker = None;
             }
             Command::Unshare(feed) => self.sharing.unshare(&feed, &self.endpoint),
+            Command::WatchHere(feed, false) => self.sharing.stop_watching_here(&feed, &self.endpoint),
+            Command::WatchHere(feed, true) => {
+                let view = self.sharing.own_view(&feed).filter(|_| !self.watching.previewing(&feed));
+                let Some(view) = view else { return };
+                let stream_id = self.watching.next_stream_id();
+                let kbps = watching::request_kbps(view.width, view.height, view.alpha, view.fps, self.settings.stream_profile);
+                if self.sharing.watch_here(&feed, stream_id, &view, kbps, &self.endpoint) {
+                    let title = format!("{} · {}", view.label, self.endpoint.identity().name);
+                    self.watching.preview(stream_id, &feed, title, view.width, view.height, view.alpha);
+                }
+            }
             Command::Pause(paused) => self.sharing.set_paused(paused, &self.endpoint),
             Command::DismissProblem => self.sharing.dismiss_problem(),
             Command::SetProfile(profile) => self.settings.set_stream_profile(profile),

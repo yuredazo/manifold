@@ -133,7 +133,7 @@ internal fun ScreenShareSheet(
                 }
             } else {
                 SheetNote(stringResource(R.string.screen_menu_note))
-                ModalButton(stringResource(R.string.screen_start), ButtonKind.Main, Modifier.fillMaxWidth()) { start(withSound) }
+                ModalButton(stringResource(R.string.screen_start), ButtonKind.Main, Modifier.fillMaxWidth()) { modal.close { start(withSound) } }
             }
         }
     }

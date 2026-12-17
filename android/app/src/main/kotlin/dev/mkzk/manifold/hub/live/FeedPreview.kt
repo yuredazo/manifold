@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,6 +154,7 @@ private const val MAGNIFY_KEY = "magnify"
 
 // A swipe across the picture turns as far as the mouse crossing the shared window twice; once felt slow in a game.
 private const val LOOK_SPEED = 2f
+private val SoundIconSize = 72.dp
 private val RailCell = 48.dp
 private val RailGap = 4.dp
 private val RailPad = 6.dp
@@ -185,9 +187,10 @@ internal fun FeedPreview(
     var landscape by remember { mutableStateOf(false) }
     var inPictureInPicture by remember { mutableStateOf(false) }
     DisposableEffect(session) { onDispose { session.stop() } }
-    var steering by remember(feed.name) { mutableStateOf(false) }
+    var editingButtons by rememberSaveable(feed.name) { mutableStateOf(false) }
+    var steering by rememberSaveable(feed.name) { mutableStateOf(false) }
     val steer: (RemoteAction) -> Unit = { action -> session.subscription?.let { sendInput(it, action) } }
-    if (!canControl) steering = false
+    if (!canControl && !editingButtons) steering = false
     var typing by remember(feed.name) { mutableStateOf(false) }
     var pointer by remember(feed.name) { mutableStateOf(Offset(0.5f, 0.5f)) }
     if (!steering) typing = false
@@ -199,13 +202,11 @@ internal fun FeedPreview(
     val controlPrefs = remember { context.getSharedPreferences(CONTROL_PREFS, Context.MODE_PRIVATE) }
     var magnify by remember { mutableStateOf(controlPrefs.getBoolean(MAGNIFY_KEY, true)) }
     val buttonLayouts = remember { ButtonLayouts(context, context.getString(R.string.layout_default, 1), context.getString(R.string.layout_controller)) }
-    var editingButtons by remember(feed.name) { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val gameOnPc = session.subscription?.let { it in captured } ?: false
     // A mode picked by hand holds until the PC reports the next change.
     var forced by remember(feed.name, gameOnPc) { mutableStateOf<Boolean?>(null) }
-    val game = forced ?: gameOnPc
-    if (!steering || !game) editingButtons = false
+    val game = editingButtons || (forced ?: gameOnPc)
     LaunchedEffect(game) { if (steering) steer(RemoteAction.Release) }
     // Declared after the session's, so it is disposed first and lets go of the other device's buttons while the stream still exists.
     DisposableEffect(session, steering) { onDispose { if (steering) steer(RemoteAction.Release) } }
@@ -242,7 +243,7 @@ internal fun FeedPreview(
 
             if (feed.sound == Sound.ONLY) {
                 LaunchedEffect(session) { refused = !session.start(null, 1, 1) }
-                Icon(Lucide.Volume2, contentDescription = null, modifier = Modifier.size(72.dp), tint = Color.White.copy(alpha = 0.6f))
+                Icon(Lucide.Volume2, contentDescription = null, modifier = Modifier.size(SoundIconSize), tint = Color.White.copy(alpha = 0.6f))
             } else {
                 Box(modifier = Modifier.requiredSize(pictureWidth, pictureWidth / ratio)) {
                     if (feed.hasAlpha) Checkerboard()
@@ -349,8 +350,8 @@ internal fun FeedPreview(
                     }
                     GameButtons(buttonLayouts.current, pads, speed, steer)
                 }
-                if (editingButtons) ButtonEditor(buttonLayouts, onDone = { editingButtons = false })
             }
+            if (editingButtons) ButtonEditor(buttonLayouts, onDone = { editingButtons = false })
             if (steering && !inPictureInPicture && !editingButtons) {
                 val tools = buildList {
                     if (game) {
@@ -389,7 +390,7 @@ internal fun FeedPreview(
                 Text(
                     stringResource(if (refused) R.string.preview_refused else R.string.preview_waiting),
                     style = outfit(14, color = if (refused) DangerInk else TextSecondary),
-                    modifier = Modifier.padding(32.dp),
+                    modifier = Modifier.padding(32.dp).offset(y = if (feed.sound == Sound.ONLY) SoundIconSize else 0.dp),
                 )
             }
             AnimatedVisibility(

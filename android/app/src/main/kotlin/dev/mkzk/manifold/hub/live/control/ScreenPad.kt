@@ -142,17 +142,20 @@ internal fun PlayStick(button: GameButton, opacity: Float, width: Dp, height: Dp
                     first.consume()
                     held = true
                     val origin = first.position
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                        val change = event.changes.firstOrNull { it.id == first.id }
-                        if (change == null || !change.pressed) break
-                        val pull = (change.position - origin) / radius
-                        val length = pull.getDistance()
-                        steer(if (length > 1f) pull / length else pull)
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                            val change = event.changes.firstOrNull { it.id == first.id }
+                            if (change == null || !change.pressed) break
+                            val pull = (change.position - origin) / radius
+                            val length = pull.getDistance()
+                            steer(if (length > 1f) pull / length else pull)
+                        }
+                    } finally {
+                        held = false
+                        steer(Offset.Zero)
                     }
-                    held = false
-                    steer(Offset.Zero)
                 }
             },
     )

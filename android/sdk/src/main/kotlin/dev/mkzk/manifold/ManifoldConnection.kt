@@ -41,6 +41,7 @@ internal class ManifoldConnection(context: Context, private val listener: Listen
     private var retryDelayMs = RETRY_MIN_MS
     private var hubInstalled = true
     private var watchingInstalls = false
+    private var reportedVersion: Int? = null
     private val retry = Runnable { connect() }
 
     private val installWatcher = object : BroadcastReceiver() {
@@ -120,11 +121,15 @@ internal class ManifoldConnection(context: Context, private val listener: Listen
             Log.w(TAG, "hub went away while connecting", e)
             return
         }
+        // The binding stays open so an updated hub is found, and each restart of the same hub reconnects here.
         if (version != Manifold.PROTOCOL_VERSION) {
+            if (version == reportedVersion) return
+            reportedVersion = version
             Log.e(TAG, "hub speaks protocol $version, this app speaks ${Manifold.PROTOCOL_VERSION}")
             listener.onHubIncompatible(version > Manifold.PROTOCOL_VERSION)
             return
         }
+        reportedVersion = null
         worker.removeCallbacks(retry)
         retryDelayMs = RETRY_MIN_MS
         stopWatchingInstalls()

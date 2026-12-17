@@ -27,18 +27,14 @@ class ScreenShareService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // The consent is single use, so a restart by the system could not capture again.
-        val consent = IntentCompat.getParcelableExtra(intent, EXTRA_CONSENT, Intent::class.java)
-        if (consent == null) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
+        // Android crashes a service that stops before it has gone foreground, so every check comes after this.
         val started = startOngoing(
             CHANNEL, R.string.channel_screen, ID, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
             R.string.screen_notice_title, R.string.screen_notice_text, stopLabel = R.string.screen_stop,
         )
-        if (!started) {
+        // The consent is single use, so a restart by the system could not capture again.
+        val consent = IntentCompat.getParcelableExtra(intent, EXTRA_CONSENT, Intent::class.java)
+        if (!started || consent == null) {
             stopSelf()
             return START_NOT_STICKY
         }

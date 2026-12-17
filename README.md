@@ -59,7 +59,7 @@ receiver.unsubscribe(subscription)
 receiver.stop()
 ```
 
-The receiver owns the surface it passes in. Nothing is delivered until the owner allows the app in the hub; `Listener.onAccessChanged` reports `PENDING`, `ALLOWED` or `BLOCKED`.
+The receiver owns the surface it passes in. For a `Sound.ONLY` sender, pass a null surface and an `audioSink`. Nothing is delivered until the owner allows the app in the hub; `Listener.onAccessChanged` reports `PENDING`, `ALLOWED` or `BLOCKED`.
 
 `start()` can be called once per instance, `stop()` any number of times. Callbacks run on the main thread unless you pass an `Executor`. When the installed hub speaks another protocol version, both listeners get `onHubIncompatible(hubIsNewer)`: if `hubIsNewer` is true your app needs the newer SDK, otherwise the hub needs updating. Sender names are 1 to 64 characters with no control characters. The public API is in `android/sdk/api/sdk.api`, and the hub's behavior in [PROTOCOL.md](docs/PROTOCOL.md).
 

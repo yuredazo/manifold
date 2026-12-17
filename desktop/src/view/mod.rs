@@ -13,12 +13,12 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use iced::futures::channel::mpsc;
-use iced::widget::{Space, column, container, mouse_area, row, stack};
+use iced::widget::{Space, Stack, column, container, mouse_area, opaque, row, stack};
 use iced::{Alignment, Element, Length, Padding, Size, Subscription, Task, Theme, keyboard, window};
 use manifold_protocol::stream::StreamProfile;
 
 use crate::capture::Shareable;
-use crate::hub::{Command, Helper, Input, Pairing, Permission, Snapshot};
+use crate::hub::{Command, DeviceView, Helper, Input, Pairing, Permission, Snapshot};
 
 const WINDOW_SIZE: Size = Size::new(380.0, 600.0);
 const OUTFIT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/Outfit-Regular.ttf");
@@ -27,6 +27,7 @@ const OUTFIT_SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/Outfit-SemiBol
 const BAR_HEIGHT: f32 = 48.0;
 const PILL_HEIGHT: f32 = 44.0;
 const FLOAT_INSET: f32 = 12.0;
+const PLACES: usize = 7;
 
 pub enum Event {
     Snapshot(Arc<Snapshot>),
@@ -111,6 +112,7 @@ enum Message {
     Watch(String, String),
     StopWatching(String, String),
     Unshare(String),
+    WatchHere(String, bool),
     Pause(bool),
     StopControl(String),
     DismissProblem,
@@ -175,6 +177,7 @@ struct App {
     typed: String,
     // The last pairing state shown, kept so the dialog keeps its words while it fades out.
     pairing: Pairing,
+    shown_device: Option<DeviceView>,
 }
 
 pub fn run(hidden: bool, out: Sender<Input>, events: mpsc::UnboundedReceiver<Event>) -> iced::Result {
@@ -204,8 +207,9 @@ pub fn run(hidden: bool, out: Sender<Input>, events: mpsc::UnboundedReceiver<Eve
         .subscription(|_app| {
             Subscription::batch([
                 window::close_requests().map(|_id| Message::Close),
-                keyboard::listen().filter_map(|event| match event {
-                    keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. } => Some(Message::Escape),
+                // Every press counts, since a focused field takes Escape for itself and one press should still close the sheet.
+                iced::event::listen_with(|event, _status, _window| match event {
+                    iced::Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. }) => Some(Message::Escape),
                     _ => None,
                 }),
                 Subscription::run(incoming).map(|event| match event {
@@ -220,7 +224,7 @@ pub fn run(hidden: bool, out: Sender<Input>, events: mpsc::UnboundedReceiver<Eve
 
 impl App {
     fn boot(started_hidden: bool, out: Sender<Input>) -> (Self, Task<Message>) {
-        let app = Self { out, started_hidden, snapshot: None, page: Page::Watch, screen: None, leaving: None, forward: true, turns: 0, picked: None, listed: None, choices: picker::Choices::default(), sheet: None, sheet_open: false, typed: String::new(), pairing: Pairing::None };
+        let app = Self { out, started_hidden, snapshot: None, page: Page::Watch, screen: None, leaving: None, forward: true, turns: 0, picked: None, listed: None, choices: picker::Choices::default(), sheet: None, sheet_open: false, typed: String::new(), pairing: Pairing::None, shown_device: None };
         (app, window::latest().and_then(window::raw_id::<Message>).map(Message::Opened))
     }
 
@@ -236,6 +240,11 @@ impl App {
         let before = self.place();
         let task = self.handle(message);
         let after = self.place();
+        if let (Place::Screen(Screen::Device(key)), Some(snapshot)) = (&after, &self.snapshot)
+            && let Some(device) = snapshot.devices.iter().find(|device| &device.key == key)
+        {
+            self.shown_device = Some(device.clone());
+        }
         if before != after {
             self.turns += 1;
             self.forward = after.key() > before.key();
@@ -257,6 +266,11 @@ impl App {
                     && !snapshot.devices.iter().any(|device| &device.key == key)
                 {
                     self.screen = None;
+                }
+                if let Some(Sheet::Unpair(key)) = &self.sheet
+                    && !snapshot.devices.iter().any(|device| &device.key == key)
+                {
+                    self.close_sheet();
                 }
                 self.snapshot = Some(snapshot);
             }
@@ -365,6 +379,7 @@ impl App {
             Message::Watch(device, feed) => self.send(Command::Watch(device, feed)),
             Message::StopWatching(device, feed) => self.send(Command::StopWatching(device, feed)),
             Message::Unshare(feed) => self.send(Command::Unshare(feed)),
+            Message::WatchHere(feed, on) => self.send(Command::WatchHere(feed, on)),
             Message::Pause(paused) => self.send(Command::Pause(paused)),
             Message::StopControl(device) => self.send(Command::Allow(device, Permission::Control, false)),
             Message::DismissProblem => self.send(Command::DismissProblem),
@@ -406,7 +421,7 @@ impl App {
             let (dialog, dismiss) = sheets::pairing(&self.pairing);
             return motion::modal_host(Some(dialog), self.pairing_active(), dismiss, Message::SheetGone);
         }
-        let dialog = self.sheet.as_ref().and_then(|sheet| sheets::sheet(sheet, snapshot, &self.typed));
+        let dialog = self.sheet.as_ref().and_then(|sheet| sheets::sheet(sheet, snapshot, &self.typed, |key| self.device(snapshot, key)));
         motion::modal_host(dialog, self.sheet_open, Some(Message::CloseSheet), Message::SheetGone)
     }
 
@@ -445,13 +460,17 @@ impl App {
     fn screen<'a>(&'a self, screen: &Screen, snapshot: &'a Snapshot) -> Option<(String, Body<'a>)> {
         match screen {
             Screen::Device(key) => {
-                let device = snapshot.devices.iter().find(|device| &device.key == key)?;
+                let device = self.device(snapshot, key)?;
                 Some((device.name.clone(), devices::device(device)))
             }
             Screen::Picker => Some(("Share".into(), picker::view(snapshot, self.listed.as_deref(), self.picked.as_ref(), &self.choices))),
             Screen::Settings => Some(("Settings".into(), settings::view(snapshot))),
             Screen::Acknowledgements => Some(("Acknowledgements".into(), settings::acknowledgements())),
         }
+    }
+
+    fn device<'a>(&'a self, snapshot: &'a Snapshot, key: &str) -> Option<&'a DeviceView> {
+        snapshot.devices.iter().find(|device| device.key == key).or(self.shown_device.as_ref().filter(|device| device.key == key))
     }
 
     fn tab_bar(&self) -> Element<'_, Message> {
@@ -464,7 +483,7 @@ impl App {
             Page::Share => 1,
             Page::Devices => 2,
         };
-        container(motion::tabs(labels, active, Message::Page)).height(BAR_HEIGHT).padding(6).style(theme::bar).into()
+        opaque(container(motion::tabs(labels, active, Message::Page)).height(BAR_HEIGHT).padding(6).style(theme::bar))
     }
 
     fn tab_content<'a>(&'a self, page: Page, snapshot: &'a Snapshot) -> Element<'a, Message> {
@@ -477,7 +496,7 @@ impl App {
         let heading = widgets::page_title(title, body.action);
         let content: Element<'_, Message> = if body.centered {
             let middle = container(body.content).center(Length::Fill).padding(Padding { bottom: reserved, ..Padding::ZERO });
-            stack![column![heading], middle].into()
+            stack![column![heading], middle].width(Length::Fill).height(Length::Fill).into()
         } else {
             let list = column![heading, container(body.content).padding(Padding { top: 0.0, right: 8.0, bottom: reserved + 8.0, left: 8.0 })];
             theme::clean_scroll(list).height(Length::Fill).into()
@@ -508,15 +527,17 @@ impl App {
         };
         let current = self.place();
         let still_chrome = matches!(current, Place::Tab(_)) && self.leaving.as_ref().is_none_or(|(place, _)| matches!(place, Place::Tab(_)));
-        let leaving: Element<'_, Message> = match &self.leaving {
-            Some((place, turn)) => motion::leaving(self.place_view(place, snapshot, !still_chrome), place.key(), self.forward, Message::PageGone(*turn)),
-            None => Space::new().width(Length::Fill).height(Length::Fill).into(),
-        };
-        let entering = motion::page(self.place_view(&current, snapshot, !still_chrome), current.key(), self.forward, self.leaving.is_some());
-        if still_chrome {
-            return stack![column![self.title_bar(), stack![leaving, entering]], self.tab_bar_layer(), self.modal(snapshot)].into();
+        // iced keeps widget state by position, so each place has its own layer and keeps its scroll offset while it fades.
+        let mut layers: Vec<Element<'_, Message>> = (0..PLACES).map(|_| Space::new().width(Length::Fill).height(Length::Fill).into()).collect();
+        if let Some((place, turn)) = &self.leaving {
+            layers[place.key()] = motion::leaving(self.place_view(place, snapshot, !still_chrome), place.key(), self.forward, Message::PageGone(*turn));
         }
-        stack![stack![leaving, entering], self.modal(snapshot)].into()
+        layers[current.key()] = motion::page(self.place_view(&current, snapshot, !still_chrome), current.key(), self.forward, self.leaving.is_some());
+        let pages = Stack::with_children(layers).width(Length::Fill).height(Length::Fill);
+        if still_chrome {
+            return stack![column![self.title_bar(), pages], self.tab_bar_layer(), self.modal(snapshot)].into();
+        }
+        stack![pages, self.modal(snapshot)].into()
     }
 }
 

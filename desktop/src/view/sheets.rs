@@ -9,7 +9,7 @@ use crate::hub::{DeviceView, Pairing, PublicAddress, Snapshot};
 pub const ADDRESS_FIELD: &str = "pair-address";
 
 fn panel<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    let panel = container(content).padding(Padding { top: 14.0, right: 10.0, bottom: 10.0, left: 10.0 }).width(Length::Fill).style(theme::modal);
+    let panel = container(theme::clean_scroll(content)).padding(Padding { top: 14.0, right: 10.0, bottom: 10.0, left: 10.0 }).width(Length::Fill).style(theme::modal);
     container(panel).padding(6).width(Length::Fill).height(Length::Fill).align_y(alignment::Vertical::Bottom).into()
 }
 
@@ -84,9 +84,11 @@ impl<'a> Item<'a> {
 fn small_button<'a>(title: &'a str, on_press: Option<Message>) -> Element<'a, Message> {
     let ink = if on_press.is_some() { theme::ZINC_50 } else { theme::TEXT_DISABLED };
     let face = container(widgets::label(title, 13.0, theme::FONT_MEDIUM, ink)).padding([0, 12]).center_y(32);
+    // Its own ink, or a chosen row's dark ink would reach the label.
+    let (rest, hover) = (theme::Look { ink: Some(ink), ..theme::SMALL }, theme::Look { ink: Some(ink), ..theme::SMALL_HOVER });
     match on_press {
-        Some(message) => mouse_area(motion::hover_surface(face, theme::SMALL, theme::SMALL_HOVER)).on_press(message).interaction(iced::mouse::Interaction::Pointer).into(),
-        None => motion::hover_surface(face, theme::SMALL, theme::SMALL),
+        Some(message) => mouse_area(motion::hover_surface(face, rest, hover)).on_press(message).interaction(iced::mouse::Interaction::Pointer).into(),
+        None => motion::hover_surface(face, rest, rest),
     }
 }
 
@@ -208,8 +210,7 @@ fn unpair(device: &DeviceView) -> Element<'_, Message> {
     panel(column![container(words).padding(Padding { top: 12.0, right: 6.0, bottom: 20.0, left: 6.0 }), buttons])
 }
 
-pub fn sheet<'a>(sheet: &Sheet, snapshot: &'a Snapshot, typed: &'a str) -> Option<Element<'a, Message>> {
-    let find = |key: &str| snapshot.devices.iter().find(|device| device.key == key);
+pub fn sheet<'a>(sheet: &Sheet, snapshot: &'a Snapshot, typed: &'a str, find: impl Fn(&str) -> Option<&'a DeviceView>) -> Option<Element<'a, Message>> {
     Some(match sheet {
         Sheet::Pair => pair(snapshot),
         Sheet::PairAddress => pair_address(typed),

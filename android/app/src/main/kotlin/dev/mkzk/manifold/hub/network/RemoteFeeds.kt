@@ -118,9 +118,7 @@ internal class RemoteFeeds(
         val deviceKey: String,
         val deviceName: String,
         val feed: String,
-        val fps: Int,
-        val soundOnly: Boolean,
-        val hasAlpha: Boolean,
+        var listed: FeedInfo,
     ) : SenderLink {
         override val key = Any()
 
@@ -128,7 +126,7 @@ internal class RemoteFeeds(
         var registryName = ""
 
         override fun deliver(subscriptionId: String, surface: Surface?, width: Int, height: Int, audioSink: ParcelFileDescriptor?) {
-            if (surface == null && !soundOnly) return
+            if (surface == null && !listed.soundOnly) return
             post { start(this, subscriptionId, surface, width, height, audioSink) }
         }
 
@@ -157,18 +155,16 @@ internal class RemoteFeeds(
         val offered = feeds.associateBy { it.name }
         known.keys.filter { it !in offered }.forEach { removeSender(device.publicKey, it) }
         for (feed in feeds) {
-            if (feed.name in known) continue
-            val sender = RemoteSender(device.publicKey, device.name, feed.name, feed.fps, feed.soundOnly, feed.hasAlpha)
-            val announced = SenderInfo().also {
-                it.name = "${feed.name} (${device.name})".take(Manifold.MAX_NAME_LENGTH)
-                it.width = feed.width
-                it.height = feed.height
-                it.fps = feed.fps
-                it.sound = feed.sound.wire
-                it.hasAlpha = feed.hasAlpha
+            val existing = known[feed.name]
+            if (existing != null) {
+                val changed = existing.listed.copy(title = feed.title) != feed
+                existing.listed = feed
+                if (changed) registry.updateSender(existing.key, announcement(device, feed), ownUid)
+                continue
             }
+            val sender = RemoteSender(device.publicKey, device.name, feed.name, feed)
             val owner = Owner(ownUid, REMOTE_PREFIX + device.fingerprint, device.name)
-            registry.addSender(sender, announced, owner)?.let {
+            registry.addSender(sender, announcement(device, feed), owner)?.let {
                 sender.registryName = it
                 known[feed.name] = sender
             }
@@ -176,6 +172,15 @@ internal class RemoteFeeds(
         publishTitles(device.publicKey, feeds.mapNotNull { feed -> known[feed.name]?.let { it.registryName to feed.title } }.filter { it.second.isNotEmpty() }.toMap())
         publishControllable(device.publicKey, feeds.filter { it.controllable }.mapNotNullTo(HashSet()) { known[it.name]?.registryName })
         clipboardFeeds[device.publicKey] = feeds.filter { it.clipboard }.mapTo(HashSet()) { it.name }
+    }
+
+    private fun announcement(device: Device, feed: FeedInfo) = SenderInfo().also {
+        it.name = "${feed.name} (${device.name})".take(Manifold.MAX_NAME_LENGTH)
+        it.width = feed.width
+        it.height = feed.height
+        it.fps = feed.fps
+        it.sound = feed.sound.wire
+        it.hasAlpha = feed.hasAlpha
     }
 
     private fun publishControllable(deviceKey: String, mine: Set<String>) {
@@ -339,19 +344,19 @@ internal class RemoteFeeds(
         audioSink: ParcelFileDescriptor?,
     ) {
         // Sound alone has nothing to play without a pipe to play it into.
-        if (sender.soundOnly && audioSink == null) return
+        if (sender.listed.soundOnly && audioSink == null) return
         val streamId = nextStreamId(sender.deviceKey)
         // Colour and alpha come as one picture twice as tall, so both ends have to agree on the size.
-        val unpacker = if (sender.hasAlpha && !sender.soundOnly && surface != null) try {
+        val unpacker = if (sender.listed.hasAlpha && !sender.listed.soundOnly && surface != null) try {
             AlphaUnpacker(surface)
         } catch (e: RuntimeException) {
-            Log.w(TAG, "cannot unpack the alpha of '${sender.feed}', asking for it opaque", e)
+            Log.w(TAG, "cannot unpack the alpha of a remote feed, asking for it opaque", e)
             null
         } else null
         val rows = if (unpacker != null) 2 else 1
         val pictureWidth = if (unpacker != null) minOf(width, Control.Subscribe.MAX_ALPHA_WIDTH) else width
         val pictureHeight = if (unpacker != null) minOf(height, Control.Subscribe.MAX_ALPHA_HEIGHT) else height
-        val decoder = if (sender.soundOnly || surface == null) null else try {
+        val decoder = if (sender.listed.soundOnly || surface == null) null else try {
             H264Decoder(
                 unpacker?.surface ?: surface,
                 pictureWidth,
@@ -376,7 +381,7 @@ internal class RemoteFeeds(
                 },
             )
         } catch (e: RuntimeException) {
-            Log.w(TAG, "cannot decode '${sender.feed}'", e)
+            Log.w(TAG, "cannot decode a remote feed", e)
             unpacker?.release()
             return
         }
@@ -385,14 +390,14 @@ internal class RemoteFeeds(
             try {
                 AacDecoder(it)
             } catch (e: RuntimeException) {
-                Log.w(TAG, "cannot decode the sound of '${sender.feed}'", e)
+                Log.w(TAG, "cannot decode the sound of a remote feed", e)
                 null
             }
         }
-        if (sender.soundOnly && audio == null) return
+        if (sender.listed.soundOnly && audio == null) return
         streams[sender.deviceKey to streamId] = Received(sender.deviceKey, sender.deviceName, streamId, sender.feed, subscriptionId, decoder, audio, unpacker, profile())
         endpoint.watch(sender.deviceKey, streamId, decoding = decoder != null)
-        val fps = sender.fps.takeIf { it > 0 }?.coerceAtMost(Control.Subscribe.MAX_FPS) ?: DEFAULT_FPS
+        val fps = sender.listed.fps.takeIf { it > 0 }?.coerceAtMost(Control.Subscribe.MAX_FPS) ?: DEFAULT_FPS
         val kbps = (pictureWidth.toLong() * pictureHeight * rows * fps * 7 / 100 / 1000 * profile().bitratePercent / 100).toInt().coerceIn(MIN_BITRATE_KBPS, MAX_BITRATE_KBPS)
         endpoint.subscribe(sender.deviceKey, Control.Subscribe(streamId, sender.feed, pictureWidth, pictureHeight, kbps, audio = audio != null, fps = fps, alpha = unpacker != null))
     }

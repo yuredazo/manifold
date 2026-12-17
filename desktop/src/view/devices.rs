@@ -1,12 +1,15 @@
 use iced::widget::{Space, column, container, row, text};
 use manifold_protocol::stream::StreamProfile;
+use manifold_protocol::wire::LISTEN_PORT;
 
 use super::widgets::{self, Row, Weight};
 use super::{Body, Message, Permission, Screen, Sheet, icons, motion, theme};
 use crate::hub::{DeviceView, Snapshot};
 
 fn listen_detail(snapshot: &Snapshot) -> String {
-    if !snapshot.listening {
+    if snapshot.port_taken {
+        format!("Another program is using port {LISTEN_PORT}")
+    } else if !snapshot.listening {
         "Off".into()
     } else if snapshot.addresses.is_empty() {
         "No network address found".into()

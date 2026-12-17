@@ -93,7 +93,15 @@ internal class Registry(
         synchronized(lock) {
             val entry = senders[key] ?: return
             if (entry.owner.uid != uid) return
+            val hadPicture = hasPicture(entry)
             entry.announced = describe(requested, entry.announced.name, entry.owner)
+            if (hasPicture(entry) != hadPicture) {
+                subscriptions.values.filter { it.senderName == entry.announced.name && it.access == Access.ALLOWED }.forEach {
+                    if (it.delivered) entry.link.revoke(it.id)
+                    it.delivered = false
+                    deliver(entry, it)
+                }
+            }
             publishSenders()
         }
     }
@@ -199,11 +207,15 @@ internal class Registry(
         subscription.receiver.link.accessChanged(subscription.id, access)
     }
 
+    // A sender with a picture is promised a surface, so a subscription without one waits for a sound-only sender.
     private fun deliver(sender: SenderEntry, subscription: SubscriptionEntry) {
-        val surface = if (Sound.of(sender.announced.sound) == Sound.ONLY) null else subscription.surface
+        if (hasPicture(sender) && subscription.surface == null) return
+        val surface = if (hasPicture(sender)) subscription.surface else null
         sender.link.deliver(subscription.id, surface, subscription.width, subscription.height, subscription.audioSink)
         subscription.delivered = true
     }
+
+    private fun hasPicture(sender: SenderEntry) = Sound.of(sender.announced.sound) != Sound.ONLY
 
     // Not revoked, since the sender is gone: its subscriptions go back to waiting.
     private fun detach(sender: SenderEntry) {

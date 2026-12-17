@@ -80,6 +80,7 @@ pub enum Command {
     ListShareable,
     Share(Shareable, ShareOptions),
     Unshare(String),
+    WatchHere(String, bool),
     Pause(bool),
     DismissProblem,
     SetProfile(StreamProfile),
@@ -117,6 +118,7 @@ pub struct Hub {
     watching: Watching,
     discovery: Discovery,
     listening: Option<Listening>,
+    port_taken: bool,
     addresses: Vec<String>,
     resolved: HashMap<String, Ipv4Addr>,
     pairing: Pairing,
@@ -161,6 +163,7 @@ impl Hub {
             sharing,
             discovery: Discovery::new(own_id),
             listening: None,
+            port_taken: false,
             addresses: Vec::new(),
             resolved: HashMap::new(),
             pairing: Pairing::None,
@@ -238,7 +241,10 @@ impl Hub {
                 self.discovery.hear(found, host, now_ms());
                 self.dirty = true;
             }
-            Input::PlayerClosed(stream_id) => self.watching.stop(stream_id, &mut self.endpoint),
+            Input::PlayerClosed(stream_id) => match self.watching.close_preview(stream_id) {
+                Some(feed) => self.sharing.stop_watching_here(&feed, &self.endpoint),
+                None => self.watching.stop(stream_id, &mut self.endpoint),
+            },
             Input::Resolved(address, ip) => match ip {
                 Some(ip) => {
                     self.resolved.insert(address.host.clone(), ip);
@@ -266,7 +272,12 @@ impl Hub {
 
     fn captured(&mut self, captured: Captured) {
         match captured {
-            Captured::Video { handle, timestamp, keyframe, data } => self.sharing.on_video(handle, timestamp, keyframe, data, &mut self.endpoint),
+            Captured::Video { handle, timestamp, keyframe, data } => {
+                if let Some((stream_id, alpha)) = self.sharing.here_stream(handle) {
+                    self.watching.preview_video(stream_id, alpha, data.clone(), keyframe);
+                }
+                self.sharing.on_video(handle, timestamp, keyframe, data, &mut self.endpoint)
+            }
             Captured::Audio { handle, timestamp, data } => self.sharing.on_audio(handle, timestamp, &data, &mut self.endpoint),
             Captured::Closed(handle) => self.sharing.on_closed(handle, &self.endpoint),
             Captured::Started { handle, ok } => self.sharing.on_started(handle, ok, &mut self.endpoint),
@@ -289,9 +300,11 @@ impl Hub {
             return;
         }
         let Ok(socket) = UdpSocket::bind(("0.0.0.0", LISTEN_PORT)) else {
-            eprintln!("network: port {LISTEN_PORT} is taken");
+            self.port_taken = true;
+            self.dirty = true;
             return;
         };
+        self.port_taken = false;
         let Ok(receiver) = socket.try_clone() else { return };
         let _ = receiver.set_read_timeout(Some(Duration::from_millis(200)));
         let stop = Arc::new(AtomicBool::new(false));
@@ -318,7 +331,7 @@ impl Hub {
         if self.listening.is_none() {
             return;
         }
-        self.sharing.drop_all(&self.endpoint);
+        self.sharing.drop_devices(&self.endpoint);
         self.watching.stop_where(&mut self.endpoint, |_| true);
         let keys: Vec<String> = self.endpoint.book().devices().iter().map(|device| device.public_key.clone()).collect();
         for key in keys {
@@ -424,6 +437,8 @@ impl Hub {
         if std::mem::take(&mut self.sharing.feeds_changed) {
             self.offer_to_all();
         }
+        let sharing = &self.sharing;
+        self.watching.keep_previews(|feed| sharing.is_watched_here(feed));
         self.dirty |= std::mem::take(&mut self.sharing.changed) | std::mem::take(&mut self.watching.changed);
         self.flush();
     }

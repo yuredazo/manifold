@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -134,7 +136,8 @@ internal fun BottomModal(
                 exit = slideOutVertically(tween(MODAL_OUT_MS)) { it } + fadeOut(tween(MODAL_OUT_MS)),
             ) {
                 Surface(
-                    Modifier.padding(ModalMargin).widthIn(max = ModalMaxWidth).fillMaxWidth(),
+                    // A tap that nothing inside takes would otherwise reach the scrim behind and dismiss the sheet.
+                    Modifier.padding(ModalMargin).widthIn(max = ModalMaxWidth).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } },
                     shape = ModalShape,
                     color = Zinc900,
                     contentColor = Zinc50,

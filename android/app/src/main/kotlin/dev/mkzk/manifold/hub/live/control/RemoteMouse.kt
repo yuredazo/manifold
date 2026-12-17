@@ -119,24 +119,28 @@ internal fun Modifier.remoteMouse(
     }
     awaitPointerEventScope {
         var held = emptySet<MouseButton>()
-        while (true) {
-            val event = awaitPointerEvent()
-            val first = event.changes.firstOrNull() ?: continue
-            if (first.type == PointerType.Mouse) {
-                held = mouse(event, held, aim)
-            } else if (first.pressed && !first.previousPressed) {
-                event.changes.forEach { it.consume() }
-                if (magnify) {
-                    try {
-                        aimWithFinger(first, aim, aimInPicture)
-                    } finally {
-                        aimInPicture(null)
+        try {
+            while (true) {
+                val event = awaitPointerEvent()
+                val first = event.changes.firstOrNull() ?: continue
+                if (first.type == PointerType.Mouse) {
+                    held = mouse(event, held, aim)
+                } else if (first.pressed && !first.previousPressed) {
+                    event.changes.forEach { it.consume() }
+                    if (magnify) {
+                        try {
+                            aimWithFinger(first, aim, aimInPicture)
+                        } finally {
+                            aimInPicture(null)
+                        }
+                    } else {
+                        touch(first, aim)
                     }
-                } else {
-                    touch(first, aim)
                 }
+                event.changes.forEach { it.consume() }
             }
-            event.changes.forEach { it.consume() }
+        } finally {
+            held.forEach { send(RemoteAction.Press(it, false)) }
         }
     }
 }
@@ -250,50 +254,55 @@ private suspend fun AwaitPointerEventScope.touch(down: PointerInputChange, aim: 
     var scrolling = false
     var carried = Offset.Zero
     aim.move(start)
-    while (true) {
-        val event = if (dragging || scrolling) {
-            awaitPointerEvent()
-        } else {
-            withTimeoutOrNull((RIGHT_CLICK_HOLD_MS - (System.currentTimeMillis() - since)).coerceAtLeast(1)) { awaitPointerEvent() }
-        }
-        if (event == null) {
-            aim.click(MouseButton.RIGHT, start)
-            aim.haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            waitForUp()
-            return
-        }
-        event.changes.forEach { it.consume() }
-        val main = event.changes.firstOrNull { it.id == down.id }
-        if (!dragging && event.changes.any { it.id != down.id && it.pressed }) scrolling = true
-        if (main == null || !main.pressed) {
-            if (dragging) {
-                aim.press(MouseButton.LEFT, false, at)
-            } else if (!scrolling) {
-                aim.click(MouseButton.LEFT, start)
-                aim.haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+    try {
+        while (true) {
+            val event = if (dragging || scrolling) {
+                awaitPointerEvent()
+            } else {
+                withTimeoutOrNull((RIGHT_CLICK_HOLD_MS - (System.currentTimeMillis() - since)).coerceAtLeast(1)) { awaitPointerEvent() }
             }
-            if (event.changes.any { it.pressed }) waitForUp()
-            return
-        }
-        if (scrolling) {
-            carried += main.position - main.previousPosition
-            val notchesX = (carried.x / aim.scrollStep).toInt()
-            val notchesY = (carried.y / aim.scrollStep).toInt()
-            if (notchesX != 0 || notchesY != 0) {
-                aim.send(RemoteAction.Scroll(-notchesX * WHEEL_NOTCH, notchesY * WHEEL_NOTCH))
-                carried -= Offset(notchesX * aim.scrollStep, notchesY * aim.scrollStep)
+            if (event == null) {
+                aim.click(MouseButton.RIGHT, start)
+                aim.haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                waitForUp()
+                return
             }
-            continue
+            event.changes.forEach { it.consume() }
+            val main = event.changes.firstOrNull { it.id == down.id }
+            if (!dragging && event.changes.any { it.id != down.id && it.pressed }) scrolling = true
+            if (main == null || !main.pressed) {
+                if (dragging) {
+                    dragging = false
+                    aim.press(MouseButton.LEFT, false, at)
+                } else if (!scrolling) {
+                    aim.click(MouseButton.LEFT, start)
+                    aim.haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                }
+                if (event.changes.any { it.pressed }) waitForUp()
+                return
+            }
+            if (scrolling) {
+                carried += main.position - main.previousPosition
+                val notchesX = (carried.x / aim.scrollStep).toInt()
+                val notchesY = (carried.y / aim.scrollStep).toInt()
+                if (notchesX != 0 || notchesY != 0) {
+                    aim.send(RemoteAction.Scroll(-notchesX * WHEEL_NOTCH, notchesY * WHEEL_NOTCH))
+                    carried -= Offset(notchesX * aim.scrollStep, notchesY * aim.scrollStep)
+                }
+                continue
+            }
+            if (!dragging && (main.position - start).getDistance() > aim.slop) {
+                dragging = true
+                aim.press(MouseButton.LEFT, true, start)
+                aim.haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            }
+            if (dragging && main.position != at) {
+                at = main.position
+                aim.move(at)
+            }
         }
-        if (!dragging && (main.position - start).getDistance() > aim.slop) {
-            dragging = true
-            aim.press(MouseButton.LEFT, true, start)
-            aim.haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-        }
-        if (dragging && main.position != at) {
-            at = main.position
-            aim.move(at)
-        }
+    } finally {
+        if (dragging) aim.press(MouseButton.LEFT, false, at)
     }
 }
 
@@ -313,76 +322,83 @@ private suspend fun AwaitPointerEventScope.aimWithFinger(down: PointerInputChang
     var aimAtSecond = Offset.Zero
     var carried = Offset.Zero
 
-    while (true) {
-        val left = RIGHT_CLICK_HOLD_MS - (System.currentTimeMillis() - secondSince)
-        val event = if (secondState == Second.Waiting) withTimeoutOrNull(left.coerceAtLeast(1)) { awaitPointerEvent() } else awaitPointerEvent()
-        if (event == null) {
-            aim.click(MouseButton.RIGHT, at)
-            aim.haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            secondState = Second.Done
-            continue
-        }
-        event.changes.forEach { it.consume() }
-
-        val main = event.changes.firstOrNull { it.id == pointer }
-        if (main == null || !main.pressed) {
-            if (secondState == Second.Dragging) aim.press(MouseButton.LEFT, false, at)
-            onAim(null)
-            if (event.changes.any { it.pressed }) waitForUp()
-            return
-        }
-        if (main.position != at) {
-            at = main.position
-            aim.move(at)
-            onAim(at)
-        }
-
-        val other = event.changes.firstOrNull { it.id != pointer && (it.id == second || second == null) }
-        when {
-            other == null -> {}
-            other.pressed && !other.previousPressed && second == null -> {
-                second = other.id
-                secondState = Second.Waiting
-                secondStart = other.position
-                secondAt = other.position
-                secondSince = System.currentTimeMillis()
-                aimAtSecond = at
-                carried = Offset.Zero
-            }
-            !other.pressed -> {
-                when (secondState) {
-                    Second.Waiting -> {
-                        aim.click(MouseButton.LEFT, at)
-                        aim.haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    }
-                    Second.Dragging -> aim.press(MouseButton.LEFT, false, at)
-                    else -> {}
-                }
-                second = null
+    try {
+        while (true) {
+            val left = RIGHT_CLICK_HOLD_MS - (System.currentTimeMillis() - secondSince)
+            val event = if (secondState == Second.Waiting) withTimeoutOrNull(left.coerceAtLeast(1)) { awaitPointerEvent() } else awaitPointerEvent()
+            if (event == null) {
+                aim.click(MouseButton.RIGHT, at)
+                aim.haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 secondState = Second.Done
+                continue
             }
-            else -> {
-                secondAt = other.position
-                if (secondState == Second.Waiting && (at - aimAtSecond).getDistance() > aim.slop) {
-                    secondState = Second.Dragging
-                    aim.press(MouseButton.LEFT, true, aimAtSecond)
-                    aim.move(at)
-                    aim.haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                } else if (secondState == Second.Waiting && (secondAt - secondStart).getDistance() > aim.slop) {
-                    secondState = Second.Scrolling
+            event.changes.forEach { it.consume() }
+
+            val main = event.changes.firstOrNull { it.id == pointer }
+            if (main == null || !main.pressed) {
+                if (secondState == Second.Dragging) {
+                    secondState = Second.Done
+                    aim.press(MouseButton.LEFT, false, at)
                 }
-                if (secondState == Second.Scrolling) {
-                    carried += other.position - other.previousPosition
-                    val notchesX = (carried.x / aim.scrollStep).toInt()
-                    val notchesY = (carried.y / aim.scrollStep).toInt()
-                    // A finger pulled down shows what is above, which is a wheel turned up. Sideways is the same, mirrored.
-                    if (notchesX != 0 || notchesY != 0) {
-                        aim.send(RemoteAction.Scroll(-notchesX * WHEEL_NOTCH, notchesY * WHEEL_NOTCH))
-                        carried -= Offset(notchesX * aim.scrollStep, notchesY * aim.scrollStep)
+                onAim(null)
+                if (event.changes.any { it.pressed }) waitForUp()
+                return
+            }
+            if (main.position != at) {
+                at = main.position
+                aim.move(at)
+                onAim(at)
+            }
+
+            val other = event.changes.firstOrNull { it.id != pointer && (it.id == second || second == null) }
+            when {
+                other == null -> {}
+                other.pressed && !other.previousPressed && second == null -> {
+                    second = other.id
+                    secondState = Second.Waiting
+                    secondStart = other.position
+                    secondAt = other.position
+                    secondSince = System.currentTimeMillis()
+                    aimAtSecond = at
+                    carried = Offset.Zero
+                }
+                !other.pressed -> {
+                    when (secondState) {
+                        Second.Waiting -> {
+                            aim.click(MouseButton.LEFT, at)
+                            aim.haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        }
+                        Second.Dragging -> aim.press(MouseButton.LEFT, false, at)
+                        else -> {}
+                    }
+                    second = null
+                    secondState = Second.Done
+                }
+                else -> {
+                    secondAt = other.position
+                    if (secondState == Second.Waiting && (at - aimAtSecond).getDistance() > aim.slop) {
+                        secondState = Second.Dragging
+                        aim.press(MouseButton.LEFT, true, aimAtSecond)
+                        aim.move(at)
+                        aim.haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    } else if (secondState == Second.Waiting && (secondAt - secondStart).getDistance() > aim.slop) {
+                        secondState = Second.Scrolling
+                    }
+                    if (secondState == Second.Scrolling) {
+                        carried += other.position - other.previousPosition
+                        val notchesX = (carried.x / aim.scrollStep).toInt()
+                        val notchesY = (carried.y / aim.scrollStep).toInt()
+                        // A finger pulled down shows what is above, which is a wheel turned up. Sideways is the same, mirrored.
+                        if (notchesX != 0 || notchesY != 0) {
+                            aim.send(RemoteAction.Scroll(-notchesX * WHEEL_NOTCH, notchesY * WHEEL_NOTCH))
+                            carried -= Offset(notchesX * aim.scrollStep, notchesY * aim.scrollStep)
+                        }
                     }
                 }
             }
         }
+    } finally {
+        if (secondState == Second.Dragging) aim.press(MouseButton.LEFT, false, at)
     }
 }
 

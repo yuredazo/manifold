@@ -309,25 +309,28 @@ private fun PlayButton(button: GameButton, opacity: Float, width: Dp, height: Dp
                     press(true)
                     var aiming = false
                     var carried = Offset.Zero
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                        val change = event.changes.firstOrNull { it.id == first.id }
-                        if (change == null || !change.pressed) break
-                        if (aiming) {
-                            carried += (change.position - change.previousPosition) * speed
-                        } else if ((change.position - first.position).getDistance() > viewConfiguration.touchSlop) {
-                            aiming = true
-                            carried += (change.position - first.position) * speed
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                            val change = event.changes.firstOrNull { it.id == first.id }
+                            if (change == null || !change.pressed) break
+                            if (aiming) {
+                                carried += (change.position - change.previousPosition) * speed
+                            } else if ((change.position - first.position).getDistance() > viewConfiguration.touchSlop) {
+                                aiming = true
+                                carried += (change.position - first.position) * speed
+                            }
+                            val dx = carried.x.toInt()
+                            val dy = carried.y.toInt()
+                            if (dx != 0 || dy != 0) {
+                                sender(RemoteAction.Motion(dx, dy))
+                                carried -= Offset(dx.toFloat(), dy.toFloat())
+                            }
                         }
-                        val dx = carried.x.toInt()
-                        val dy = carried.y.toInt()
-                        if (dx != 0 || dy != 0) {
-                            sender(RemoteAction.Motion(dx, dy))
-                            carried -= Offset(dx.toFloat(), dy.toFloat())
-                        }
+                    } finally {
+                        press(false)
                     }
-                    press(false)
                 }
             },
         fill = if (down) Zinc200 else DiscFill,

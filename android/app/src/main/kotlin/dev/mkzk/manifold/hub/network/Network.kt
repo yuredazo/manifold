@@ -109,7 +109,7 @@ internal class Network(
     private val sender = PacketSender(::deliver)
 
     private val endpoint: NativeEndpoint = NativeEndpoint(identity, storedDevices, SystemClock::elapsedRealtime, sender::sendControl, object : NativeEndpoint.Listener {
-        override fun onPairingCode(address: Address, remoteName: String, code: String) {
+        override fun onPairingCode(remoteName: String, code: String) {
             flow.update { it.copy(pairing = PairingUi.Code(remoteName, code)) }
         }
 
@@ -411,7 +411,7 @@ internal class Network(
         try {
             open.send(DatagramPacket(bytes, bytes.size, ip, to.port))
         } catch (e: IOException) {
-            Log.w(TAG, "send to $to failed: ${e.message}")
+            Log.w(TAG, "send failed: ${e.message}")
         }
     }
 
@@ -425,7 +425,8 @@ internal class Network(
             } catch (_: IOException) {
                 break
             }
-            val host = packet.address?.hostAddress ?: continue
+            // The socket is dual-stack on Android, but hubs speak IPv4 only.
+            val host = (packet.address as? Inet4Address)?.hostAddress ?: continue
             val datagram = packet.data.copyOfRange(0, packet.length)
             val from = Address(host, packet.port)
             handler.post { endpoint.onDatagram(from, datagram) }

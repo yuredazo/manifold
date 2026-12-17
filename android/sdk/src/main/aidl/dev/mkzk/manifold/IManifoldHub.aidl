@@ -19,8 +19,8 @@ interface IManifoldHub {
     void registerReceiver(IManifoldReceiver callback);
     void unregisterReceiver(IManifoldReceiver callback);
 
-    /** Returns a subscription id, or null if refused. [senderName] need not be running yet. */
-    String subscribe(IManifoldReceiver receiver, String senderName, in Surface surface,
+    /** Returns a subscription id, or null if refused. [senderName] need not be running yet. No [surface] takes only sound. */
+    String subscribe(IManifoldReceiver receiver, String senderName, in @nullable Surface surface,
             int width, int height, in @nullable ParcelFileDescriptor audioSink);
     void unsubscribe(String subscriptionId);
 }

@@ -52,6 +52,15 @@ pub fn icon_button<'a, Message: Clone + 'a>(glyph: &'static [u8], on_press: Mess
     pressable(container(icon(glyph, 18.0, theme::ZINC_50)).center(32), theme::WINDOW_CONTROL, theme::WINDOW_CONTROL_HOVER, on_press)
 }
 
+pub fn toggle_button<'a, Message: Clone + 'a>(glyph: &'static [u8], on: bool, on_press: Message) -> Element<'a, Message> {
+    let (rest, hover) = if on { (theme::ROUND, theme::ROUND_HOVER) } else { (theme::WINDOW_CONTROL, theme::WINDOW_CONTROL_HOVER) };
+    pressable(container(icon(glyph, 18.0, theme::ZINC_50)).center(32), rest, hover, on_press)
+}
+
+pub fn disabled_button<'a, Message: 'a>(glyph: &'static [u8]) -> Element<'a, Message> {
+    container(icon(glyph, 18.0, theme::TEXT_DISABLED)).center(32).into()
+}
+
 pub fn round_button<'a, Message: Clone + 'a>(glyph: &'static [u8], on_press: Message) -> Element<'a, Message> {
     pressable(container(icon(glyph, 16.0, theme::ZINC_50)).center(32), theme::ROUND, theme::ROUND_HOVER, on_press)
 }
