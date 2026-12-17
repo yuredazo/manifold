@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1
+
+- Changelog in Settings
+- Manifold opens where you last left its window
+- Settings titles line up when a switch has no note under it
+
 ## 2.0.0
 
 - Manifold now installs and updates through Lostscapes

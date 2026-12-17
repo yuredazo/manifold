@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+- Changelog in Settings
+- Apps you uninstalled no longer stay in the Apps list
+
 ## 2.0.0
 
 - Manifold now installs and updates through Lostscapes
