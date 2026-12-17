@@ -56,10 +56,12 @@ fn group<'a>(title: &'a str, rows: Vec<Element<'a, Message>>) -> Element<'a, Mes
 
 fn item<'a>(glyph: &'static [u8], title: &'a str, detail: Option<&'a str>, trailing: Element<'a, Message>, ink: iced::Color) -> Element<'a, Message> {
     let mut lines = column![line(title, 14.0, theme::FONT_REGULAR, ink)].width(Length::Fill);
-    if let Some(detail) = detail {
+    // A row that can have a second line is as tall without one, so it does not jump when its switch turns on.
+    let height = if detail.is_some() { 36 } else { 32 };
+    if let Some(detail) = detail.filter(|detail| !detail.is_empty()) {
         lines = lines.push(text(detail).size(13).style(theme::tinted(theme::TEXT_SECONDARY)));
     }
-    let content = row![Space::new().height(32), widgets::icon(glyph, 18.0, ink), lines, trailing].spacing(10).align_y(Alignment::Center);
+    let content = row![Space::new().height(height), widgets::icon(glyph, 18.0, ink), lines, trailing].spacing(10).align_y(Alignment::Center);
     container(content).padding(Padding { top: 6.0, right: 8.0, bottom: 6.0, left: 0.0 }).width(Length::Fill).into()
 }
 
@@ -75,7 +77,6 @@ fn link<'a>(glyph: &'static [u8], title: &'a str, trailing: &'static [u8], on_pr
 
 const NEEDS_PROGRAM_FILES: &str = "Needs Manifold in Program Files";
 
-// Always a line, empty when there is nothing to say, so the row keeps its height when the switch turns on.
 fn admin_detail(snapshot: &Snapshot) -> &'static str {
     if !snapshot.in_program_files {
         return NEEDS_PROGRAM_FILES;
