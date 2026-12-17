@@ -8,6 +8,8 @@ captures/
 keystore.properties
 *.jks
 *.keystore
+/manifold-release.key
+/scripts/release.py
 /target
 /android/app/src/main/jniLibs/
 /android/rust/target/

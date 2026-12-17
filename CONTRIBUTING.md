@@ -53,7 +53,7 @@ Without it the release build is signed with the debug key; do not publish such a
 
 ## Releases
 
-`scripts/release.ps1` builds and checks the APK and the Windows zip, and with `-Publish` creates the GitHub release. It needs a clean, pushed tree, the release key, and matching versions in `android/app/build.gradle.kts` and `desktop/Cargo.toml`. Raise `versionCode` with the version. There is no CI.
+Releases are signed and published to Lostscapes by the maintainer. Both hubs carry the same version, so raise `versionName` and `versionCode` in `android/app/build.gradle.kts` and `version` in `desktop/Cargo.toml` together. There is no CI.
 
 ## Style
 

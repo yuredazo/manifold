@@ -1,4 +1,4 @@
-"""Writes the licence texts of every crate linked into the Windows hub, for the release zip.
+"""Writes the licence texts of every crate linked into the Windows hub, for releases.
 
 Usage: python notices.py <output file>. Run from the repository root after a build, so the registry holds every crate.
 """

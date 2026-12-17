@@ -8,10 +8,7 @@ Requirements: Android 7.0 (API 24) for the SDK, Android 10 (API 29) for the hub,
 
 ## Install
 
-Download the hub from the [releases page](https://github.com/yuredazo/manifold/releases).
-
-- Android: `manifold-hub-v<version>.apk`. Apps that use Manifold work only while the hub is installed. To update, install a newer APK over the old one.
-- Windows: `manifold-hub-windows-v<version>.zip`. Unzip it into a folder you can write to and run `manifold_hub.exe`. The build is not code signed, so SmartScreen may warn the first time.
+Install the hubs from Lostscapes, the MKZK app launcher, on Windows or Android. Lostscapes also keeps them up to date. On Android, apps that use Manifold work only while the hub is installed.
 
 ## Using the SDK
 

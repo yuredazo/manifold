@@ -6,19 +6,16 @@ The Windows hub pairs with Manifold hubs on Android phones. It plays the feeds a
 
 64-bit Windows 10 or 11. Sharing one application's sound needs Windows 10 build 20348 or later. Controllers sent from a phone need the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest) driver.
 
-To install, unzip `manifold-hub-windows-v<version>.zip` from the [releases page](https://github.com/yuredazo/manifold/releases) into a folder you can write to and run `manifold_hub.exe`.
+Install it from Lostscapes, which puts it in `C:\Program Files\MKZK\Manifold` and keeps it up to date.
 
 ## Build and run
 
-You need Rust stable and Visual Studio with the "Desktop development with C++" workload, plus Python 3 to package. The first build downloads the Spout sources, so it needs internet access. From the repository root:
+You need Rust stable and Visual Studio with the "Desktop development with C++" workload. The first build downloads the Spout sources, so it needs internet access. From the repository root:
 
 ```sh
 cargo run -p manifold-hub
 cargo build --release -p manifold-hub
-./scripts/package.ps1 -Out manifold-hub-windows.zip
 ```
-
-`package.ps1` zips `target/release/manifold_hub.exe` with a `licenses` folder for Manifold, Spout and every linked Rust crate.
 
 ## Pairing with a phone
 

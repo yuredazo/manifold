@@ -21,7 +21,7 @@ sender app -> encoder Surface (hub A) -> UDP -> decoder (hub B) -> receiver app'
 | `android/rust` | The JNI bridge that runs `core` inside the Android hub. |
 | `android/probe` | The cross-process test app. |
 | `fixtures` | Reference packets and the official Noise test vectors, read by the `core` tests. |
-| `scripts` | Release and packaging. |
+| `scripts` | The licence notices that releases carry. |
 
 ## Android hub
 
