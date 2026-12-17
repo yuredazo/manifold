@@ -2,14 +2,14 @@ use manifold_protocol::audio::CHUNK_TICKS;
 use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, StringFromIID};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-use windows::core::Result;
+use windows::core::{HRESULT, IUnknown, Interface, Ref, Result, implement};
 
 const RATE: u32 = 48_000;
 const CHANNELS: u16 = 2;
@@ -188,12 +188,39 @@ impl Drop for Speaker {
     }
 }
 
+#[implement(IActivateAudioInterfaceCompletionHandler)]
+struct Activated(mpsc::Sender<()>);
+
+impl IActivateAudioInterfaceCompletionHandler_Impl for Activated_Impl {
+    fn ActivateCompleted(&self, _: Ref<'_, IActivateAudioInterfaceAsyncOperation>) -> Result<()> {
+        let _ = self.0.send(());
+        Ok(())
+    }
+}
+
+// Windows moves a stream opened this way when the default device or this app's own one changes. One opened on the
+// device from GetDefaultAudioEndpoint stays where it started.
+fn open_default_output() -> Result<IAudioClient> {
+    unsafe {
+        let (done, activated) = mpsc::channel();
+        let handler: IActivateAudioInterfaceCompletionHandler = Activated(done).into();
+        let path = StringFromIID(&DEVINTERFACE_AUDIO_RENDER)?;
+        let operation = ActivateAudioInterfaceAsync(path, &IAudioClient::IID, None, &handler);
+        CoTaskMemFree(Some(path.0 as *const _));
+        let operation = operation?;
+        let _ = activated.recv();
+        let mut result = HRESULT::default();
+        let mut client: Option<IUnknown> = None;
+        operation.GetActivateResult(&mut result, &mut client)?;
+        result.ok()?;
+        client.ok_or(windows::core::Error::empty())?.cast()
+    }
+}
+
 fn render(queue: &Mutex<Queue>, stop: &AtomicBool) -> Result<()> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
-        let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+        let client = open_default_output()?;
         let format = WAVEFORMATEX {
             wFormatTag: 1,
             nChannels: CHANNELS,
