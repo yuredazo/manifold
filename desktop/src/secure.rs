@@ -38,9 +38,13 @@ pub fn run_mode(arguments: &[String]) -> Option<i32> {
             unsafe { secure_helper_run(version.as_ptr()) }
         }
         INSTALL_FLAG => unsafe { secure_install() },
-        REMOVE_FLAG => unsafe { secure_uninstall() },
+        REMOVE_FLAG => remove(),
         _ => return None,
     })
+}
+
+pub fn remove() -> i32 {
+    unsafe { secure_uninstall() }
 }
 
 pub fn installed() -> bool {
@@ -68,7 +72,7 @@ pub fn outdated() -> bool {
 // them, behind the UAC prompt, and waits for it.
 pub fn set_installed(on: bool) -> bool {
     if system::is_elevated() {
-        return unsafe { if on { secure_install() } else { secure_uninstall() } } == 0;
+        return (if on { unsafe { secure_install() } } else { remove() }) == 0;
     }
     system::run_elevated_and_wait(if on { INSTALL_FLAG } else { REMOVE_FLAG }) == Some(0)
 }

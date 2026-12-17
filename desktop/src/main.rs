@@ -23,6 +23,9 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{ICON_BIG, ICON_SMALL, LoadIconW, SendMessageW, WM_SETICON};
 use windows::core::PCWSTR;
 
+// Lostscapes runs this as administrator before it deletes the files; the manifest's "cleanup" tells it the hub can.
+const UNINSTALL_FLAG: &str = "--uninstall";
+
 // A hub started hidden has no window to bring back but the tray icon, so it always has one.
 static STARTED_HIDDEN: AtomicBool = AtomicBool::new(false);
 
@@ -78,6 +81,10 @@ fn main() {
     let arguments: Vec<String> = std::env::args().collect();
     if let Some(code) = secure::run_mode(&arguments).or_else(|| admin::run_mode(&arguments)) {
         std::process::exit(code);
+    }
+    if arguments.get(1).is_some_and(|flag| flag == UNINSTALL_FLAG) {
+        let (input, desktop) = (admin::remove(), secure::remove());
+        std::process::exit(if input != 0 { input } else { desktop });
     }
     let hidden = arguments.iter().any(|arg| arg == system::HIDDEN_FLAG);
     // The hub itself never runs elevated; elevated work lives in the admin input helper and the secure desktop service.

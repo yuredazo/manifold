@@ -39,16 +39,18 @@ fn install() -> i32 {
     0
 }
 
-fn remove() -> i32 {
+pub fn remove() -> i32 {
     system::end_task(TASK_NAME);
-    i32::from(!system::delete_task(TASK_NAME))
+    i32::from(!system::delete_task(TASK_NAME) && system::task_exists(TASK_NAME))
 }
 
 pub fn set_installed(on: bool) -> bool {
     system::run_elevated_and_wait(if on { INSTALL_FLAG } else { REMOVE_FLAG }) == Some(0)
 }
 
+// An update by Lostscapes ends the helper, and its task would start it again only at the next sign-in.
 pub fn start() {
+    std::thread::spawn(|| system::run_task(TASK_NAME));
     unsafe { admin_input_start() };
 }
 
