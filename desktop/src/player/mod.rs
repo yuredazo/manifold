@@ -5,7 +5,7 @@ mod speaker;
 use crate::hub::Input;
 use decoder::{Decoder, Picture};
 use render::Renderer;
-use speaker::{AacDecoder, Speaker};
+use speaker::{AacDecoder, HoleFiller, Speaker};
 use std::cell::Cell;
 use std::sync::Once;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
@@ -24,7 +24,7 @@ const MAX_HEIGHT: f64 = 720.0;
 
 pub enum PlayerInput {
     Video { data: Vec<u8>, keyframe: bool },
-    Audio(Vec<u8>),
+    Audio { timestamp: i32, frame: Vec<u8> },
     Alpha(bool),
     Retitle(String),
     Resumed,
@@ -187,6 +187,7 @@ fn run(config: PlayerConfig, inputs: Receiver<PlayerInput>, wake: &Wake) -> wind
     };
     let speaker = config.with_audio.then(|| Speaker::new(config.audio_buffer_ms));
     let mut sound = if config.with_audio { AacDecoder::new().ok() } else { None };
+    let mut holes = HoleFiller::default();
     let mut decoded: Vec<Picture> = Vec::new();
     let mut pcm: Vec<i16> = Vec::new();
     loop {
@@ -213,10 +214,11 @@ fn run(config: PlayerConfig, inputs: Receiver<PlayerInput>, wake: &Wake) -> wind
                         shown.waiting_for_keyframe = true;
                     }
                 }
-                Ok(PlayerInput::Audio(frame)) => {
+                Ok(PlayerInput::Audio { timestamp, frame }) => {
                     if let (Some(decoder), Some(speaker)) = (sound.as_mut(), speaker.as_ref()) {
                         pcm.clear();
-                        if decoder.decode(&frame, &mut pcm).is_ok() {
+                        if let Ok(Some(timestamp)) = decoder.decode(timestamp, &frame, &mut pcm) {
+                            holes.fill(timestamp, &mut pcm);
                             speaker.push(&pcm);
                         }
                     }
@@ -238,6 +240,7 @@ fn run(config: PlayerConfig, inputs: Receiver<PlayerInput>, wake: &Wake) -> wind
                 Ok(PlayerInput::Resumed) => {
                     if let Some(speaker) = &speaker {
                         speaker.clear();
+                        holes = HoleFiller::default();
                     }
                 }
                 Ok(PlayerInput::Close) | Err(TryRecvError::Disconnected) => {

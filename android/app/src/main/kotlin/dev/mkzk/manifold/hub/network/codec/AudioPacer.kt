@@ -42,6 +42,9 @@ internal class AudioPacer(
 
     // The part of a frame left over by squeezing, so a tiny speed change is not lost to rounding.
     private var carry = 0.0
+    private var last = ByteArray(0)
+    private var hole = 0
+    private var holeAt = 0.0
 
     private val rate get() = (nanosPerFrame / nominalNanosPerFrame).coerceIn(1 - MAX_SPEED_CHANGE, 1 + MAX_SPEED_CHANGE)
 
@@ -59,12 +62,19 @@ internal class AudioPacer(
 
         if (now() - dueAt > STALE) {
             cut++
+            hole = 0
             return
         }
         val exact = frames * rate * (1 - trim) + carry
         val outFrames = exact.toInt().coerceAtLeast(1)
         carry = exact - outFrames
-        val out = resample(pcm, frames, outFrames)
+        var out = resample(pcm, frames, outFrames)
+        if (hole > 0 && last.isNotEmpty()) {
+            fillHole()
+            out = blend(echo(hole, BLEND_FRAMES), out)
+        }
+        hole = 0
+        last = out
         waitUntil(smoothed)
         val began = now()
         write(out, began = began, deadline = began + maxLate)
@@ -80,6 +90,8 @@ internal class AudioPacer(
             if (abs(error) > RELOCK_AFTER) {
                 // The timeline moved. The speed stays what it was.
                 phase = dueAt.toDouble()
+                hole = if (error > 0 && error < MAX_HOLE) (error / nanosPerFrame).toInt() else 0
+                holeAt = expected
             } else {
                 phase = expected + PHASE_GAIN * error
                 nanosPerFrame += FREQUENCY_GAIN * error / lastFrames
@@ -90,6 +102,41 @@ internal class AudioPacer(
         trim = (trim - elapsed * TRIM_DECAY_PER_SECOND).coerceAtLeast(0.0)
         trimUpdatedAt = dueAt
         return phase.toLong()
+    }
+
+    private fun fillHole() {
+        for (from in 0 until hole step HOLE_STEP_FRAMES) {
+            val frames = minOf(HOLE_STEP_FRAMES, hole - from)
+            if (holeAt + (from + frames) * nanosPerFrame < now()) continue
+            waitUntil((holeAt + from * nanosPerFrame).toLong())
+            val began = now()
+            write(echo(from, frames), began = began, deadline = began + maxLate)
+        }
+    }
+
+    // Runs backwards from where the sound stopped, then forwards again, because starting it over would jump and be heard as a click.
+    private fun echo(from: Int, frames: Int): ByteArray {
+        val source = ByteBuffer.wrap(last).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val sourceFrames = last.size / BYTES_PER_FRAME
+        val buffer = ByteBuffer.allocate(frames * BYTES_PER_FRAME).order(ByteOrder.LITTLE_ENDIAN)
+        for (frame in from until from + frames) {
+            val turn = frame % (2 * sourceFrames)
+            val at = if (turn < sourceFrames) sourceFrames - 1 - turn else turn - sourceFrames
+            val gain = 1f - minOf(frame, FADE_FRAMES).toFloat() / FADE_FRAMES
+            for (channel in 0 until 2) buffer.putShort((source[at * 2 + channel] * gain).toInt().toShort())
+        }
+        return buffer.array()
+    }
+
+    private fun blend(fading: ByteArray, next: ByteArray): ByteArray {
+        val blended = next.copyOf()
+        val old = ByteBuffer.wrap(fading).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val new = ByteBuffer.wrap(blended).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        for (i in 0 until minOf(old.limit(), new.limit())) {
+            val share = (i / 2).toFloat() / BLEND_FRAMES
+            new.put(i, (new[i] * share + old[i] * (1 - share)).toInt().toShort())
+        }
+        return blended
     }
 
     private fun write(bytes: ByteArray, began: Long, deadline: Long) {
@@ -133,6 +180,10 @@ internal class AudioPacer(
     private companion object {
         // A chunk this far past its time is not worth playing, and playing it would put the sound behind the picture.
         const val STALE = 60_000_000L
+        const val MAX_HOLE = 250_000_000L
+        const val HOLE_STEP_FRAMES = 1_024
+        const val FADE_FRAMES = 3_840
+        const val BLEND_FRAMES = 240
         const val POLL = 2_000_000L
     }
 }

@@ -159,7 +159,7 @@ private val RailCell = 48.dp
 private val RailGap = 4.dp
 private val RailPad = 6.dp
 
-internal class PreviewStats(val fps: Float, val pingMs: Int?)
+internal class PreviewStats(val fps: Float, val delayMs: Int?)
 
 @Composable
 internal fun FeedPreview(
@@ -171,6 +171,7 @@ internal fun FeedPreview(
     canControl: Boolean,
     captured: Set<String>,
     sendInput: (String, RemoteAction) -> Unit,
+    onSoundLag: (String, Long) -> Unit,
     rumbles: Flow<PadRumble>,
     copied: Flow<CopiedText>,
     onClose: () -> Unit,
@@ -178,7 +179,7 @@ internal fun FeedPreview(
     val context = LocalContext.current
     val owner = remember { Owner(Process.myUid(), context.packageName, context.getString(R.string.preview_watcher)) }
     val session = remember(feed.name) {
-        PreviewSession(registry, owner, feed.name, newSound = if (feed.sound != Sound.NONE) ::PreviewSound else null)
+        PreviewSession(registry, owner, feed.name, newSound = if (feed.sound != Sound.NONE) ::PreviewSound else null, onSoundLag = onSoundLag)
     }
     var refused by remember(feed.name) { mutableStateOf(false) }
     var muted by remember(feed.name) { mutableStateOf(false) }
@@ -577,7 +578,7 @@ private fun BottomBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(if (live) R.string.preview_live else R.string.preview_offline), style = outfit(14, FontWeight.Medium))
-        val readout = listOfNotNull(stats?.pingMs?.let { "$it ms" }, stats?.fps?.takeIf { it > 0f }?.let { "${it.toInt()} fps" })
+        val readout = listOfNotNull(stats?.delayMs?.let { "$it ms" }, stats?.fps?.takeIf { it > 0f }?.let { "${it.toInt()} fps" })
         Text(
             readout.joinToString("") { " · $it" },
             style = outfit(14, color = TextSecondary),

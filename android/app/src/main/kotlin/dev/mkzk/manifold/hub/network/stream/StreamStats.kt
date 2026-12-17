@@ -3,6 +3,7 @@ package dev.mkzk.manifold.hub.network.stream
 import dev.mkzk.manifold.hub.network.protocol.Control
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val WINDOW_NS = 1_000_000_000L
 private const val REPORT_EVERY_NS = 500_000_000L
@@ -190,6 +191,13 @@ internal data class StreamSnapshot(
     val rttMs: Float?,
     val sender: Control.SenderStats?,
 )
+
+// From the sender encoding a picture to this phone showing it, to the nearest 10 ms. A sender that does not report its own part is left out.
+internal fun StreamSnapshot.delayMs(): Int? {
+    if (window.fps == 0f) return null
+    val sending = sender?.let { (it.encodeMs10 + it.sendMs10) / 10f } ?: 0f
+    return ((sending + (rttMs ?: 0f) / 2 + window.assemblyMs + window.playoutMs) / 10).roundToInt() * 10
+}
 
 private fun tenth(value: Float) = String.format(Locale.ROOT, "%.1f", value)
 

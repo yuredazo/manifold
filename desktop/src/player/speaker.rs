@@ -1,3 +1,4 @@
+use manifold_protocol::audio::CHUNK_TICKS;
 use std::collections::VecDeque;
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,6 +15,9 @@ const RATE: u32 = 48_000;
 const CHANNELS: u16 = 2;
 // Past this much on top of the target the sound is cut back, so a stall never leaves it late for good.
 const OVERFLOW_MS: usize = 150;
+const MAX_HOLE_TICKS: i32 = 22_500;
+const FADE_FRAMES: usize = 3_840;
+const BLEND_FRAMES: usize = 240;
 
 pub struct AacDecoder {
     transform: IMFTransform,
@@ -50,7 +54,9 @@ impl AacDecoder {
         }
     }
 
-    pub fn decode(&mut self, frame: &[u8], out: &mut Vec<i16>) -> Result<()> {
+    // The decoder runs a chunk behind, so what comes out has an older timestamp than what went in.
+    pub fn decode(&mut self, timestamp: i32, frame: &[u8], out: &mut Vec<i16>) -> Result<Option<i32>> {
+        let mut decoded = None;
         unsafe {
             let buffer = MFCreateMemoryBuffer(frame.len() as u32)?;
             let mut target = std::ptr::null_mut();
@@ -60,6 +66,7 @@ impl AacDecoder {
             buffer.SetCurrentLength(frame.len() as u32)?;
             let sample = MFCreateSample()?;
             sample.AddBuffer(&buffer)?;
+            sample.SetSampleTime(timestamp as i64)?;
             if let Err(error) = self.transform.ProcessInput(0, &sample, 0)
                 && error.code() != MF_E_NOTACCEPTING
             {
@@ -76,6 +83,7 @@ impl AacDecoder {
                 match result {
                     Ok(()) => {
                         let Some(sample) = sample else { continue };
+                        decoded = decoded.or(Some(sample.GetSampleTime()? as i32));
                         let pcm = sample.ConvertToContiguousBuffer()?;
                         let mut start = std::ptr::null_mut();
                         let mut length = 0u32;
@@ -83,11 +91,47 @@ impl AacDecoder {
                         out.extend_from_slice(std::slice::from_raw_parts(start as *const i16, length as usize / 2));
                         pcm.Unlock()?;
                     }
-                    Err(error) if error.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => return Ok(()),
+                    Err(error) if error.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => return Ok(decoded),
                     Err(error) => return Err(error),
                 }
             }
         }
+    }
+}
+
+#[derive(Default)]
+pub struct HoleFiller {
+    last: Vec<i16>,
+    ends_at: Option<i32>,
+}
+
+impl HoleFiller {
+    pub fn fill(&mut self, timestamp: i32, pcm: &mut Vec<i16>) {
+        let hole = self.ends_at.map_or(0, |ends_at| timestamp.wrapping_sub(ends_at));
+        self.ends_at = Some(timestamp.wrapping_add(CHUNK_TICKS));
+        if !self.last.is_empty() && (CHUNK_TICKS / 2..=MAX_HOLE_TICKS).contains(&hole) {
+            let frames = hole as usize * 8 / 15;
+            for (index, sample) in pcm.iter_mut().enumerate().take(BLEND_FRAMES * CHANNELS as usize) {
+                let share = (index / CHANNELS as usize) as f32 / BLEND_FRAMES as f32;
+                let echo = self.echo(frames * CHANNELS as usize + index) as f32;
+                *sample = (*sample as f32 * share + echo * (1.0 - share)) as i16;
+            }
+            let filled: Vec<i16> = (0..frames * CHANNELS as usize).map(|index| self.echo(index)).collect();
+            self.last = pcm.clone();
+            pcm.splice(0..0, filled);
+        } else {
+            self.last = pcm.clone();
+        }
+    }
+
+    // Runs backwards from where the sound stopped, then forwards again, because starting it over would jump and be heard as a click.
+    fn echo(&self, index: usize) -> i16 {
+        let channels = CHANNELS as usize;
+        let (frame, frames) = (index / channels, self.last.len() / channels);
+        let turn = frame % (2 * frames);
+        let source = if turn < frames { frames - 1 - turn } else { turn - frames };
+        let gain = 1.0 - frame.min(FADE_FRAMES) as f32 / FADE_FRAMES as f32;
+        (self.last[source * channels + index % channels] as f32 * gain) as i16
     }
 }
 
@@ -196,4 +240,51 @@ fn render(queue: &Mutex<Queue>, stop: &AtomicBool) -> Result<()> {
         let _ = CloseHandle(event);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone(first: usize) -> Vec<i16> {
+        (first..first + 1024).flat_map(|frame| [(8_000.0 * (frame as f32 * 440.0 * std::f32::consts::TAU / RATE as f32).sin()) as i16, 0]).collect()
+    }
+
+    #[test]
+    fn a_hole_is_filled_to_its_length_without_a_jump() {
+        let mut holes = HoleFiller::default();
+        let mut played = tone(0);
+        holes.fill(0, &mut played);
+        let mut next = tone(3 * 1024);
+        holes.fill(3 * CHUNK_TICKS, &mut next);
+        played.extend(next);
+
+        assert_eq!(played.len(), 4 * 1024 * 2);
+        let left: Vec<i32> = played.iter().step_by(2).map(|sample| *sample as i32).collect();
+        assert!(left.windows(2).all(|pair| (pair[0] - pair[1]).abs() < 700), "a jump is heard as a click");
+        assert!(left[1024..2048].iter().any(|sample| sample.abs() > 5_000), "the hole is not silent");
+        assert!(played.iter().skip(1).step_by(2).all(|sample| *sample == 0), "the channels stay apart");
+    }
+
+    #[test]
+    fn rounding_and_a_silent_sender_leave_the_sound_as_it_is() {
+        let mut holes = HoleFiller::default();
+        for timestamp in [0, 1_919, 3_840, 3_840 + CHUNK_TICKS + 90_000] {
+            let mut pcm = tone(0);
+            holes.fill(timestamp, &mut pcm);
+            assert_eq!(pcm, tone(0));
+        }
+    }
+
+    #[test]
+    fn decoded_sound_keeps_the_timestamp_it_went_in_with() {
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().unwrap();
+        let silence = [0x21, 0x10, 0x04, 0x60, 0x8c, 0x1c];
+        let mut decoder = AacDecoder::new().unwrap();
+        let decoded = [-1_920, 0, 7_680, 9_600].map(|timestamp| {
+            let mut pcm = Vec::new();
+            (decoder.decode(timestamp, &silence, &mut pcm).unwrap(), pcm.len())
+        });
+        assert_eq!(decoded, [(None, 0), (Some(-1_920), 2_048), (Some(0), 2_048), (Some(7_680), 2_048)]);
+    }
 }

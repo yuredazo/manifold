@@ -84,6 +84,7 @@ internal fun LiveScreen(
     controllable: Set<String>,
     captured: Set<String>,
     sendInput: (String, RemoteAction) -> Unit,
+    onSoundLag: (String, Long) -> Unit,
     rumbles: Flow<PadRumble>,
     copied: Flow<CopiedText>,
     notificationsOn: Boolean,
@@ -102,7 +103,7 @@ internal fun LiveScreen(
     SideEffect { if (current != null) lastSeen = current }
     previewed?.let { name ->
         val known = current ?: lastSeen?.takeIf { it.name == name } ?: SenderRow(name, "", "", 0, 0, 0, Sound.NONE, 0)
-        FeedPreview(registry, known, title = titles[name] ?: name, stats = stats[name], live = current != null, canControl = name in controllable, captured = captured, sendInput = sendInput, rumbles = rumbles, copied = copied) {
+        FeedPreview(registry, known, title = titles[name] ?: name, stats = stats[name], live = current != null, canControl = name in controllable, captured = captured, sendInput = sendInput, onSoundLag = onSoundLag, rumbles = rumbles, copied = copied) {
             previewed = null
         }
     }

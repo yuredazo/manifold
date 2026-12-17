@@ -1,4 +1,4 @@
-use manifold_protocol::control::{Control, Decoded, FeedInfo, MAX_ADDRESSES, MAX_FEEDS, MAX_NACK_INDEXES, Refusal, Subscribe, decode, encode, encode_ack, needs_ack};
+use manifold_protocol::control::{Control, Decoded, FeedInfo, MAX_ADDRESSES, MAX_FEEDS, MAX_NACK_CHUNKS, MAX_NACK_INDEXES, Refusal, Subscribe, decode, encode, encode_ack, needs_ack};
 use manifold_protocol::session::MAX_PAYLOAD;
 use manifold_protocol::wire::Address;
 
@@ -200,6 +200,19 @@ fn a_request_to_send_fragments_again_survives_encoding_and_is_never_resent() {
     assert_eq!(round_trip(&some), Some(some.clone()));
     assert_eq!(round_trip(&whole), Some(whole));
     assert!(!needs_ack(&some));
+}
+
+#[test]
+fn a_request_for_lost_sound_names_the_chunks_it_misses() {
+    let some = Control::AudioNack { stream_id: 9, timestamps: vec![90_000, -1_920] };
+    assert_eq!(round_trip(&some), Some(some.clone()));
+    assert!(!needs_ack(&some));
+
+    let mut bytes = encode(1, &Control::AudioNack { stream_id: 9, timestamps: vec![5; MAX_NACK_CHUNKS] });
+    bytes.extend_from_slice(&[0, 0, 0, 5]);
+    assert_eq!(decode(&bytes), Some(Decoded::Unrecognized(1)), "more than anyone would ask for");
+    bytes.truncate(8);
+    assert_eq!(decode(&bytes), Some(Decoded::Unrecognized(1)), "cut short");
 }
 
 #[test]

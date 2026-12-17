@@ -42,6 +42,7 @@ import dev.mkzk.manifold.hub.live.LiveScreen
 import dev.mkzk.manifold.hub.live.PreviewStats
 import dev.mkzk.manifold.hub.live.SourceStatus
 import dev.mkzk.manifold.hub.network.REMOTE_PREFIX
+import dev.mkzk.manifold.hub.network.stream.delayMs
 import dev.mkzk.manifold.hub.network.ui.DevicesScreen
 import dev.mkzk.manifold.hub.network.ui.PairingDialog
 import dev.mkzk.manifold.hub.screen.ScreenShareRow
@@ -51,7 +52,6 @@ import dev.mkzk.manifold.hub.ui.Gutter
 import dev.mkzk.manifold.hub.ui.Zinc50
 import dev.mkzk.manifold.hub.ui.Zinc950
 import dev.mkzk.manifold.hub.ui.pillSpring
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private const val PAGE_FADE_MS = 180
@@ -76,7 +76,7 @@ internal fun HubShell(
     // A feed from another device is registered as "feed (device)", which is what the preview looks it up by.
     val previewStats = remember(networkState.streams) {
         networkState.streams.associate {
-            "${it.feed} (${it.device})".take(Manifold.MAX_NAME_LENGTH) to PreviewStats(it.window.fps, it.rttMs?.roundToInt())
+            "${it.feed} (${it.device})".take(Manifold.MAX_NAME_LENGTH) to PreviewStats(it.window.fps, it.delayMs())
         }
     }
     val devices by network.devices.collectAsStateWithLifecycle()
@@ -112,7 +112,7 @@ internal fun HubShell(
                         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { it }) { index ->
                             when (Tab.entries[index]) {
                                 Tab.Live -> LiveScreen(
-                                    graph.registry, snapshot, networkState.feedTitles, previewStats, sources, networkState.controllable, networkState.captured, graph.network::sendInput, graph.network.rumbles, graph.network.clipboard,
+                                    graph.registry, snapshot, networkState.feedTitles, previewStats, sources, networkState.controllable, networkState.captured, graph.network::sendInput, graph.network::setSoundLag, graph.network.rumbles, graph.network.clipboard,
                                     notificationsOn, openNotificationSettings, belowBar,
                                 ) {
                                     ScreenShareRow(graph.screenShare, watchersOf, startScreenShare)

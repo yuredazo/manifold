@@ -19,9 +19,6 @@ private const val POLL_US = 10_000L
 // Room for the longest playout delay and some more.
 private const val MAX_QUEUED_FRAMES = 64
 
-// Decoding takes a few milliseconds, and a frame is handed to the decoder this long before it is due.
-private const val DECODE_LEAD_NS = 30_000_000L
-
 // Two chunks of sound. What the player has not played yet is what the sound lags the picture by, so the pipe is kept small.
 private const val PIPE_BYTES = 8_192
 
@@ -103,11 +100,13 @@ internal class AacDecoder(private val sink: ParcelFileDescriptor) {
     private fun pump() {
         val bufferInfo = MediaCodec.BufferInfo()
         val pacer = AudioPacer(PipeSink(sink.fileDescriptor), System::nanoTime, ::waitUntil)
+        var waiting: Due? = null
         try {
             while (running) {
-                val due = frames.poll(5, TimeUnit.MILLISECONDS)
+                // Decoders hold a few frames before the first comes out, so frames go in as they arrive and only playing waits.
+                val due = waiting ?: frames.poll(5, TimeUnit.MILLISECONDS)
+                waiting = null
                 if (due != null) {
-                    waitUntil(due.dueAt - DECODE_LEAD_NS)
                     val index = codec.dequeueInputBuffer(POLL_US)
                     if (index >= 0) {
                         val input = codec.getInputBuffer(index)!!
@@ -115,6 +114,8 @@ internal class AacDecoder(private val sink: ParcelFileDescriptor) {
                         val size = minOf(due.frame.size, input.capacity())
                         input.put(due.frame, 0, size)
                         codec.queueInputBuffer(index, 0, size, due.dueAt / 1000, 0)
+                    } else {
+                        waiting = due
                     }
                 }
                 drain(bufferInfo, pacer)

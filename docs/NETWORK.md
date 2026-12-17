@@ -31,7 +31,7 @@ Bytes after the name are ignored. Nothing in a beacon is authenticated; the six 
 
 ## Packets
 
-A datagram is at most 1200 bytes. Handshake packets are `type(1) | step(1) | sender index(4) | receiver index(4) | Noise message`. Data packets follow WireGuard:
+A datagram is at most 1200 bytes. A keyframe is sent as hundreds of them at once, so both hubs ask for a 4 MB receive buffer. Handshake packets are `type(1) | step(1) | sender index(4) | receiver index(4) | Noise message`. Data packets follow WireGuard:
 
 | Field | Size | Meaning |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ The receiving hub has three profiles, under "Delay when watching":
 | Balanced | 300 ms | 30 to 470 ms | 100% | 120 ms |
 | Smoothest | 900 ms | 150 ms to 1.5 s | 140% | 300 ms |
 
-An Android receiver shows each picture and sound at the time it was made plus a delay that follows the link's lateness. The Windows player leaves smoothing to its own buffer.
+An Android receiver shows each picture and sound at the time it was made plus a delay that follows the link's lateness. It remembers a stall for a minute, or 10 seconds with the lowest delay, and takes up to 60 ms more delay gradually, so stalls that keep coming do not make the sound jump. In the hub's own preview the picture also waits for as long as the phone takes to play sound, except in the lowest delay profile. An app that receives a feed plays the sound itself, so the hub cannot measure that for it. The Windows player leaves smoothing to its own buffer.
 
 ### Transparency
 
@@ -107,7 +107,11 @@ A feed with width 0, height 0, audio and flag bit 1 carries only sound. Nothing 
 
 ## Audio
 
-AAC-LC, 48 kHz, two channels, 128 kbit/s. A packet is the stream id (2 bytes), a timestamp in 90 kHz ticks (4 bytes) and one raw AAC frame. It is not resent. Sound and picture of a feed share one clock. On Windows, sound plays as it arrives and is not synchronized with the picture.
+AAC-LC, 48 kHz, two channels, 128 kbit/s. A packet is the stream id (2 bytes), a timestamp in 90 kHz ticks (4 bytes) and one raw AAC frame, which is 1920 ticks long.
+
+The receiver finds lost frames by the steps between timestamps and asks for up to four in a row with control message 27: the stream id (2 bytes), then the timestamp each missing frame should have (4 bytes each, 64 at most). It asks again every 1.3 round trips, at least 15 ms apart, and holds the frames after the gap for four round trips, between 40 and 80 ms, so sound comes out in order. On a link where an answer would take longer than that, nothing is held. The publisher keeps the last 48 frames of each stream, about a second, and sends each again at most six times. A longer step means the sound paused, and is not a loss. A hole that remains is covered with the sound before it, fading out.
+
+Sound and picture of a feed share one clock. On Windows, sound plays as it arrives and is not synchronized with the picture.
 
 ## Known gaps
 

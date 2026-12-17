@@ -119,6 +119,30 @@ class AudioPacerTest {
     }
 
     @Test
+    fun aLostChunkIsCoveredOnTimeWithoutAJump() {
+        fun tone(chunk: Int) = ByteBuffer.allocate(chunkFrames * 4).order(ByteOrder.LITTLE_ENDIAN).apply {
+            for (i in 0 until chunkFrames) {
+                putShort((8_000 * sin(2 * Math.PI * 440 * (chunk * chunkFrames + i) / rateHz)).toInt().toShort())
+                putShort(0)
+            }
+        }.array()
+        var clock = 0L
+        val heard = ByteArrayOutputStream()
+        val writtenAt = mutableListOf<Long>()
+        val pacer = AudioPacer({ bytes, offset, length -> writtenAt += clock; heard.write(bytes, offset, length); length }, now = { clock }, waitUntil = { clock = maxOf(clock, it) })
+        for (chunk in listOf(0, 1, 4, 5)) pacer.play(tone(chunk), 100 * millisecond + (chunk * chunkNanos).toLong())
+
+        val samples = ByteBuffer.wrap(heard.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val left = (0 until samples.limit() / 2).map { samples[it * 2].toInt() }
+        assertTrue("frames ${left.size}", abs(left.size - 6 * chunkFrames) <= 2)
+        assertTrue("a jump is heard as a click", left.zipWithNext().all { (a, b) -> abs(a - b) < 700 })
+        assertTrue("the hole is not silent", left.subList(2 * chunkFrames, 3 * chunkFrames).any { abs(it) > 5_000 })
+        assertTrue("the channels stay apart", (0 until samples.limit() / 2).all { samples[it * 2 + 1].toInt() == 0 })
+        assertTrue("never two chunks ahead", writtenAt.zipWithNext().all { (a, b) -> b - a < 22 * millisecond })
+        assertEquals(0, pacer.cut)
+    }
+
+    @Test
     fun squeezingKeepsTheToneAndTheChannels() {
         val pcm = ByteBuffer.allocate(chunkFrames * 4).order(ByteOrder.LITTLE_ENDIAN)
         for (i in 0 until chunkFrames) {

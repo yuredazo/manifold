@@ -150,6 +150,40 @@ class PlayoutClockTest {
         assertTrue("delay ${clock.delay / 1e6} ms", clock.delay <= 33 * millisecond)
     }
 
+    // A phone's Wi-Fi was measured stalling like this, about every 12 seconds and never for quite the same time.
+    private fun stepsOfSound(clock: PlayoutClock): List<Double> {
+        val chunk = 1_024 * 1_000_000_000L / 48_000
+        val stalls = listOf(120, 90, 140, 105, 130, 95, 135, 110, 125, 100)
+        val due = (0 until 5_600).map { n ->
+            val made = n * chunk
+            val stall = made / (12_000 * millisecond)
+            val resumesAt = stall * 12_000 * millisecond + stalls[(stall % stalls.size).toInt()] * millisecond
+            clock.schedule(maxOf(made, resumesAt) + 5 * millisecond, n * 1_920)
+            clock.ideal
+        }
+        return due.drop(1_500).zipWithNext { a, b -> (b - a - chunk) / 1e6 }
+    }
+
+    @Test
+    fun stallsThatKeepComingDoNotMakeTheSoundHiccup() {
+        val forgetful = PlayoutClock(10_000 * millisecond, 470 * millisecond, 30 * millisecond, 1.1, 0.003)
+        val steady = PlayoutClock(60_000 * millisecond, 470 * millisecond, 30 * millisecond, 1.1, 0.003, 0.004, 60 * millisecond)
+
+        assertTrue("the old settings show the problem", stepsOfSound(forgetful).maxOf { abs(it) } > 8)
+        assertTrue(stepsOfSound(steady).maxOf { abs(it) } < 0.2)
+    }
+
+    @Test
+    fun aStallTheSoundBufferCannotCoverMovesTheDelayAtOnce() {
+        val clock = PlayoutClock(60_000 * millisecond, 470 * millisecond, 30 * millisecond, 1.1, 0.003, 0.004, 60 * millisecond)
+        for (n in 0 until 100) clock.schedule(n * 20 * millisecond, n * 1_800)
+        val before = clock.ideal
+
+        clock.schedule(100 * 20 * millisecond + 200 * millisecond, 100 * 1_800)
+
+        assertTrue(clock.ideal - before > 200 * millisecond)
+    }
+
     @Test
     fun pictureAndSoundWithTheSameTimestampAreShownTogether() {
         val clock = followingTheLink()

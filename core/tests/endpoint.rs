@@ -747,6 +747,51 @@ fn a_lost_video_packet_leaves_a_gap_the_receiver_can_see() {
     assert!(buffer.needs_keyframe);
 }
 
+fn heard(world: &World) -> Vec<i32> {
+    world.nodes[ALPHA].events.iter().filter_map(|event| if let Event::Audio(_, _, timestamp, _) = event { Some(*timestamp) } else { None }).collect()
+}
+
+fn play(world: &mut World, timestamp: i32) {
+    let alpha = world.pk(ALPHA);
+    world.with(BETA, |endpoint| endpoint.send_audio(&alpha, 12, timestamp, &[7; 300]));
+    world.pump();
+}
+
+fn lose(world: &mut World, timestamp: i32) {
+    world.cut = true;
+    play(world, timestamp);
+    world.cut = false;
+}
+
+#[test]
+fn a_lost_chunk_of_sound_is_sent_again_and_comes_out_in_order() {
+    let mut world = paired_world();
+    play(&mut world, 0);
+    lose(&mut world, 1_920);
+    lose(&mut world, 3_839);
+    play(&mut world, 5_759);
+
+    assert_eq!(heard(&world), [0, 1_920, 3_839, 5_759]);
+}
+
+#[test]
+fn sound_that_cannot_be_repaired_is_skipped_after_a_short_wait() {
+    let mut world = paired_world();
+    play(&mut world, 0);
+    lose(&mut world, 1_920);
+    world.cut = true;
+    play(&mut world, 3_840);
+    world.cut = false;
+    world.drop_if = Box::new(|_, bytes| bytes.len() < 100);
+    play(&mut world, 5_760);
+    assert_eq!(heard(&world), [0], "held while it may still be repaired");
+
+    world.now.fetch_add(80, Ordering::SeqCst);
+    world.with(ALPHA, Endpoint::poll_audio);
+    play(&mut world, 7_680);
+    assert_eq!(heard(&world), [0, 5_760, 7_680]);
+}
+
 #[test]
 fn audio_crosses_the_link_with_its_stream_and_timestamp() {
     let mut world = paired_world();

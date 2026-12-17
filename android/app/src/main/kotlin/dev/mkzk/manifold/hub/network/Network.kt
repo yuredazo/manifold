@@ -56,6 +56,9 @@ private const val POLL_MS = 4L
 // Whatever the kernel holds is a delay the sender cannot see or drop, so a send waits early and the queue in front of it decides.
 private const val SEND_BUFFER_BYTES = 64 * 1024
 
+// A keyframe arrives as hundreds of packets at once, and the default holds about 100. The kernel silently drops the rest, sound included.
+private const val RECEIVE_BUFFER_BYTES = 4 * 1024 * 1024
+
 // The network thread is the only one that touches the endpoint, which also keeps the paired devices.
 internal class Network(
     val identity: Identity,
@@ -241,6 +244,7 @@ internal class Network(
                 DatagramSocket(null).apply {
                     reuseAddress = true
                     sendBufferSize = SEND_BUFFER_BYTES
+                    receiveBufferSize = RECEIVE_BUFFER_BYTES
                     bind(InetSocketAddress(LISTEN_PORT))
                 }
             } catch (e: IOException) {
@@ -341,6 +345,10 @@ internal class Network(
 
     fun sendInput(subscriptionId: String, action: RemoteAction) {
         handler.post { remote.sendInput(subscriptionId, action) }
+    }
+
+    fun setSoundLag(subscriptionId: String, lagNs: Long) {
+        handler.post { remote.setSoundLag(subscriptionId, lagNs) }
     }
 
     fun setReceive(publicKey: String, on: Boolean) {

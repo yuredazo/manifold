@@ -189,14 +189,14 @@ impl Watching {
         self.changed |= first && session.frames > 0;
     }
 
-    pub fn on_audio(&mut self, device: &Device, stream_id: u16, frame: Vec<u8>) {
+    pub fn on_audio(&mut self, device: &Device, stream_id: u16, timestamp: i32, frame: Vec<u8>) {
         let Some(session) = self.sessions.iter_mut().find(|session| session.stream_id == stream_id && session.device_key == device.public_key) else {
             return;
         };
         if !session.with_audio {
             return;
         }
-        session.player.send(PlayerInput::Audio(frame));
+        session.player.send(PlayerInput::Audio { timestamp, frame });
         if session.sound_only && session.frames == 0 {
             session.frames = 1;
             self.changed = true;
@@ -205,6 +205,7 @@ impl Watching {
 
     // Called every few milliseconds because a missing piece is only waited for a few frames.
     pub fn poll(&mut self, now: i64, profile: StreamProfile, endpoint: &mut Endpoint) {
+        endpoint.poll_audio();
         let mut first_frames = false;
         for session in &mut self.sessions {
             let round_trip = endpoint.rtt_ms(&session.device_key).unwrap_or(UNKNOWN_RTT_MS);

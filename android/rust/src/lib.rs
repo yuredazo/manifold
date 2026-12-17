@@ -118,6 +118,7 @@ impl Bridge {
     }
 
     fn poll(&mut self) {
+        self.endpoint.poll_audio();
         for ((key, stream_id), stream) in &mut self.receiving {
             for (frame_id, indexes) in stream.poll(self.now_ns) {
                 self.endpoint.send_to(key, &Control::Nack { stream_id: *stream_id, frame_id, indexes });

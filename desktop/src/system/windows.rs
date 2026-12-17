@@ -1,6 +1,7 @@
 use super::{HIDDEN_FLAG, LocalTime};
 use std::ffi::c_void;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, UdpSocket};
+use std::os::windows::io::AsRawSocket;
 use std::path::PathBuf;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
@@ -10,7 +11,7 @@ use windows::Win32::NetworkManagement::IpHelper::{
 };
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::Networking::WinHttp::*;
-use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
+use windows::Win32::Networking::WinSock::{AF_INET, SO_RCVBUF, SOCKADDR_IN, SOCKET, SOL_SOCKET, setsockopt};
 use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Registry::{
@@ -454,5 +455,30 @@ pub fn https_get(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>, St
             }
         }
         Ok(body)
+    }
+}
+
+const RECEIVE_BUFFER_BYTES: i32 = 4 * 1024 * 1024;
+
+// A keyframe arrives as hundreds of packets at once, and the default holds about 50. Windows silently drops the rest, sound included.
+pub fn widen_receive_buffer(socket: &UdpSocket) {
+    unsafe { setsockopt(SOCKET(socket.as_raw_socket() as usize), SOL_SOCKET, SO_RCVBUF, Some(&RECEIVE_BUFFER_BYTES.to_ne_bytes())) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_whole_keyframe_waits_in_the_receive_buffer() {
+        let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+        widen_receive_buffer(&receiver);
+        receiver.set_read_timeout(Some(std::time::Duration::from_millis(200))).unwrap();
+        let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+        for _ in 0..1_000 {
+            sender.send_to(&[0; 1_200], receiver.local_addr().unwrap()).unwrap();
+        }
+        let mut buffer = [0; 2_048];
+        assert_eq!((0..1_000).filter(|_| receiver.recv_from(&mut buffer).is_ok()).count(), 1_000);
     }
 }

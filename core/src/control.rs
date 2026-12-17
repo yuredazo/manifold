@@ -5,6 +5,7 @@ pub const MAX_NAME_LENGTH: usize = 64;
 pub const MAX_DIMENSION: u16 = 8192;
 pub const MAX_FEEDS: usize = 64;
 pub const MAX_NACK_INDEXES: usize = 200;
+pub const MAX_NACK_CHUNKS: usize = 64;
 pub const MAX_ADDRESSES: usize = 16;
 pub const DEFAULT_FPS: u8 = 30;
 pub const MAX_FPS: u8 = 60;
@@ -164,6 +165,7 @@ pub enum Control {
     TimeReply(i64),
     // Empty indexes means the whole frame.
     Nack { stream_id: u16, frame_id: i32, indexes: Vec<u16> },
+    AudioNack { stream_id: u16, timestamps: Vec<i32> },
     // jitter_ms10 is in tenths of a millisecond.
     StreamReport { stream_id: u16, window_ms: u16, fragments: u16, resend_requests: u16, lost_frames: u16, jitter_ms10: u16 },
     SenderStats { stream_id: u16, bitrate_kbps: u16, fps10: u16, encode_ms10: u16, send_ms10: u16 },
@@ -214,6 +216,7 @@ const TEXT: u8 = 23;
 const GAMEPAD: u8 = 24;
 const RUMBLE: u8 = 25;
 const CLIPBOARD: u8 = 26;
+const AUDIO_NACK: u8 = 27;
 pub const MAX_TEXT_BYTES: usize = 200;
 const AUDIO_BIT: u8 = 1;
 const SOUND_ONLY_BIT: u8 = 2;
@@ -232,6 +235,7 @@ pub fn needs_ack(control: &Control) -> bool {
             | Control::TimeReply(_)
             | Control::SenderStats { .. }
             | Control::Nack { .. }
+            | Control::AudioNack { .. }
             | Control::StreamReport { .. }
             | Control::Rumble { .. }
             | Control::Input(Input::Pointer { .. } | Input::Motion { .. } | Input::Gamepad { .. })
@@ -261,6 +265,10 @@ pub fn encode(id: i32, control: &Control) -> Vec<u8> {
             (SENDER_STATS, be16(&[*stream_id, *bitrate_kbps, *fps10, *encode_ms10, *send_ms10]))
         }
         Control::Nack { stream_id, frame_id, indexes } => (NACK, encode_nack(*stream_id, *frame_id, indexes)),
+        Control::AudioNack { stream_id, timestamps } => {
+            let named = timestamps.iter().take(MAX_NACK_CHUNKS).flat_map(|timestamp| timestamp.to_be_bytes());
+            (AUDIO_NACK, stream_id.to_be_bytes().into_iter().chain(named).collect())
+        }
         Control::StreamReport { stream_id, window_ms, fragments, resend_requests, lost_frames, jitter_ms10 } => {
             (STREAM_REPORT, be16(&[*stream_id, *window_ms, *fragments, *resend_requests, *lost_frames, *jitter_ms10]))
         }
@@ -535,6 +543,7 @@ pub fn decode(bytes: &[u8]) -> Option<Decoded> {
         TIME_REQUEST => reader.i64().map(Control::TimeRequest),
         TIME_REPLY => reader.i64().map(Control::TimeReply),
         NACK => read_nack(&mut reader),
+        AUDIO_NACK => read_audio_nack(&mut reader),
         STREAM_REPORT => (|| {
             Some(Control::StreamReport {
                 stream_id: reader.u16()?,
@@ -613,6 +622,18 @@ fn read_nack(reader: &mut Reader) -> Option<Control> {
     }
     let indexes = (0..count).map(|_| reader.u16()).collect::<Option<Vec<_>>>()?;
     Some(Control::Nack { stream_id, frame_id, indexes })
+}
+
+fn read_audio_nack(reader: &mut Reader) -> Option<Control> {
+    let stream_id = reader.u16()?;
+    let mut timestamps = Vec::new();
+    while reader.has_more() {
+        if timestamps.len() == MAX_NACK_CHUNKS {
+            return None;
+        }
+        timestamps.push(reader.i32()?);
+    }
+    Some(Control::AudioNack { stream_id, timestamps })
 }
 
 // A request with a name or a size the hub would not accept from a local app is not a request.

@@ -61,7 +61,7 @@ impl Hub {
                 self.sharing.on_report(&device.public_key, stream_id, fragments, resend_requests, lost_frames)
             }
             Event::Video(device, stream_id, fragment) => self.watching.on_video(&device, stream_id, &fragment),
-            Event::Audio(device, stream_id, _, frame) => self.watching.on_audio(&device, stream_id, frame),
+            Event::Audio(device, stream_id, timestamp, frame) => self.watching.on_audio(&device, stream_id, timestamp, frame),
             Event::Log(message) => self.storage.append(LINK_LOG, &format!("{} {message}", local_timestamp())),
         }
     }

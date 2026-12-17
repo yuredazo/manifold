@@ -1,4 +1,4 @@
-use crate::audio;
+use crate::audio::{self, AudioRepair, SentAudio};
 use crate::control::{Control, FeedInfo, Input, Refusal, Subscribe};
 use crate::control_channel::{ControlChannel, RESEND_AFTER_MS};
 use crate::crypto::{from_hex, to_hex};
@@ -28,6 +28,7 @@ const REPORT_EVERY_MS: i64 = 60_000;
 // Resent until the link would time out anyway.
 const ESTABLISHED_ATTEMPTS: u32 = (LINK_TIMEOUT_MS / RESEND_AFTER_MS) as u32;
 const RTT_SAMPLES: usize = 9;
+const FORGET_AUDIO_AFTER_MS: i64 = 5_000;
 const PROLOGUE: &[u8] = b"manifold-net/1";
 
 #[derive(Clone, PartialEq, Debug)]
@@ -68,6 +69,8 @@ struct Link {
     // Negative until the first reply.
     rtt_ms: f64,
     rtt_samples: Vec<f64>,
+    hearing: HashMap<u16, AudioRepair>,
+    sent_audio: HashMap<u16, SentAudio>,
 }
 
 struct Pairing {
@@ -246,11 +249,45 @@ impl Endpoint {
         }
     }
 
-    // Like video, audio is not resent: a late frame would only be heard as a glitch.
     pub fn send_audio(&mut self, public_key: &str, stream_id: u16, timestamp: i32, frame: &[u8]) {
+        let now = (self.clock)();
         let Some(link) = self.current.get(public_key).and_then(|index| self.links.get_mut(index)) else { return };
+        link.sent_audio.entry(stream_id).or_default().remember(timestamp, frame, now);
         let sealed = link.session.seal(StreamKind::Audio, &audio::encode(stream_id, timestamp, frame));
         self.media.push((link.address.clone(), sealed));
+    }
+
+    fn resend_audio(&mut self, index: i32, stream_id: u16, timestamps: &[i32]) {
+        let Some(link) = self.links.get_mut(&index) else { return };
+        let Some(sent) = link.sent_audio.get_mut(&stream_id) else { return };
+        for (timestamp, frame) in timestamps.iter().filter_map(|wanted| sent.answer(*wanted)) {
+            let sealed = link.session.seal(StreamKind::Audio, &audio::encode(stream_id, timestamp, &frame));
+            self.media.push((link.address.clone(), sealed));
+        }
+    }
+
+    // Called every few milliseconds while a stream is watched, because sound is held only briefly for a missing chunk.
+    pub fn poll_audio(&mut self) {
+        let links: Vec<i32> = self.current.values().copied().collect();
+        for index in links {
+            let streams: Vec<u16> = self.links.get(&index).map_or_else(Vec::new, |link| link.hearing.keys().copied().collect());
+            for stream_id in streams {
+                self.repair_audio(index, stream_id);
+            }
+        }
+    }
+
+    fn repair_audio(&mut self, index: i32, stream_id: u16) {
+        let now = (self.clock)();
+        let Some(link) = self.links.get_mut(&index) else { return };
+        let Some(stream) = link.hearing.get_mut(&stream_id) else { return };
+        let repaired = stream.poll(now, (link.rtt_ms >= 0.0).then_some(link.rtt_ms));
+        if let Some(device) = self.book.find(&link.public_key) {
+            self.events.extend(repaired.ready.into_iter().map(|(timestamp, frame)| Event::Audio(device.clone(), stream_id, timestamp, frame)));
+        }
+        if !repaired.missing.is_empty() {
+            self.send_control(index, &Control::AudioNack { stream_id, timestamps: repaired.missing });
+        }
     }
 
     pub fn rtt_ms(&self, public_key: &str) -> Option<f64> {
@@ -458,8 +495,9 @@ impl Endpoint {
                 }
             }
             StreamKind::Audio if is_current => {
-                if let (Some(device), Some(packet)) = (self.book.find(&public_key).cloned(), audio::decode(&payload)) {
-                    self.events.push(Event::Audio(device, packet.stream_id, packet.timestamp, packet.frame));
+                if let (Some(link), Some(packet)) = (self.links.get_mut(&index), audio::decode(&payload)) {
+                    link.hearing.entry(packet.stream_id).or_default().add(packet.timestamp, packet.frame, now);
+                    self.repair_audio(index, packet.stream_id);
                 }
             }
             _ => {}
@@ -504,6 +542,10 @@ impl Endpoint {
                 return;
             }
             Control::SenderStats { stream_id, bitrate_kbps, fps10, encode_ms10, send_ms10 } => Event::SenderStats { device, stream_id, bitrate_kbps, fps10, encode_ms10, send_ms10 },
+            Control::AudioNack { stream_id, timestamps } => {
+                self.resend_audio(index, stream_id, &timestamps);
+                return;
+            }
             Control::Nack { stream_id, frame_id, indexes } => Event::Nack { device, stream_id, frame_id, indexes },
             Control::StreamReport { stream_id, window_ms, fragments, resend_requests, lost_frames, jitter_ms10 } => {
                 Event::StreamReport { device, stream_id, window_ms, fragments, resend_requests, lost_frames, jitter_ms10 }
@@ -619,6 +661,9 @@ impl Endpoint {
             self.drop_link(index, &format!("nothing heard for {silent} s"));
             return;
         }
+        let link = self.links.get_mut(&index).unwrap();
+        link.hearing.retain(|_, stream| now - stream.heard_at < FORGET_AUDIO_AFTER_MS);
+        link.sent_audio.retain(|_, stream| now - stream.sent_at < FORGET_AUDIO_AFTER_MS);
         let (probe, ping) = (now - link.probed >= PROBE_INTERVAL_MS, now - link.pinged >= PING_INTERVAL_MS);
         if probe {
             self.links.get_mut(&index).unwrap().probed = now;
@@ -693,7 +738,19 @@ impl Endpoint {
 
     fn new_link(&self, public_key: String, address: Address, session: Session) -> Link {
         let now = (self.clock)();
-        Link { public_key, address, session, control: ControlChannel::default(), heard: now, pinged: now, probed: 0, rtt_ms: -1.0, rtt_samples: Vec::new() }
+        Link {
+            public_key,
+            address,
+            session,
+            control: ControlChannel::default(),
+            heard: now,
+            pinged: now,
+            probed: 0,
+            rtt_ms: -1.0,
+            rtt_samples: Vec::new(),
+            hearing: HashMap::new(),
+            sent_audio: HashMap::new(),
+        }
     }
 
     fn send_control(&mut self, index: i32, control: &Control) {

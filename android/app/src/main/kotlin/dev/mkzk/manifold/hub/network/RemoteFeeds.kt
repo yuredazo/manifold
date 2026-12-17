@@ -23,6 +23,7 @@ import dev.mkzk.manifold.hub.network.protocol.FeedInfo
 import dev.mkzk.manifold.hub.network.protocol.Frame
 import dev.mkzk.manifold.hub.network.protocol.MouseButton
 import dev.mkzk.manifold.hub.network.protocol.PadState
+import dev.mkzk.manifold.hub.network.stream.PictureWait
 import dev.mkzk.manifold.hub.network.stream.PlayoutClock
 import dev.mkzk.manifold.hub.network.stream.ReceiveStats
 import dev.mkzk.manifold.hub.network.stream.StreamProfile
@@ -41,15 +42,19 @@ private const val UNKNOWN_RTT_MS = 20f
 private const val MIN_NACK_INTERVAL_NS = 10_000_000L
 
 // The delay grows when the link stalls and shrinks slowly afterwards, which keeps it short without freezing.
-private const val SPIKE_MEMORY_NS = 10_000_000_000L
 private const val SPIKE_FACTOR = 1.1
 
 // Sound changes pitch if it is played faster than it was made, so the delay may shrink by this much of every second.
 private const val MAX_SHRINK_RATE = 0.003
+private const val MAX_GROW_RATE = 0.004
+
+// The least a player holds back. A bigger step would run it dry, so the delay takes that one at once.
+private const val SOUND_CUSHION_NS = 60_000_000L
 
 // Leaves room to decode and draw a frame that was held back to its due time.
 private const val HOLD_MARGIN_NS = 60_000_000L
 private const val DECODE_LEAD_NS = 40_000_000L
+private const val MAX_SOUND_LAG_NS = 500_000_000L
 
 // Positions are shares of the picture, from 0 to 1.
 internal sealed interface RemoteAction {
@@ -101,8 +106,18 @@ internal class RemoteFeeds(
         profile: StreamProfile,
     ) {
         // Picture and sound share it, which is what keeps them together.
-        val playout = PlayoutClock(SPIKE_MEMORY_NS, profile.maxExtraDelayMs * NANOS_PER_MS, profile.minDelayMs * NANOS_PER_MS, SPIKE_FACTOR, MAX_SHRINK_RATE)
+        val playout = PlayoutClock(
+            window = profile.stallMemoryMs * NANOS_PER_MS,
+            maxDelay = maxExtraDelay(profile),
+            minDelay = profile.minDelayMs * NANOS_PER_MS,
+            spikeFactor = SPIKE_FACTOR,
+            maxShrinkRate = MAX_SHRINK_RATE,
+            maxGrowRate = MAX_GROW_RATE,
+            jumpOver = SOUND_CUSHION_NS,
+        )
         val videoDue = ArrayDeque<DueFrame>()
+        val pictureWait = PictureWait()
+        var soundLag = 0L
         val stats = ReceiveStats(System.nanoTime())
         val subscribedAt = System.nanoTime()
         var shown = false
@@ -190,6 +205,10 @@ internal class RemoteFeeds(
         if (now != before) onControllable(now)
     }
 
+    fun setSoundLag(subscriptionId: String, lagNs: Long) {
+        streams.values.firstOrNull { it.subscriptionId == subscriptionId }?.soundLag = lagNs.coerceIn(0, MAX_SOUND_LAG_NS)
+    }
+
     fun sendInput(subscriptionId: String, action: RemoteAction) {
         val stream = streams.values.firstOrNull { it.subscriptionId == subscriptionId } ?: return
         val id = stream.streamId
@@ -267,7 +286,11 @@ internal class RemoteFeeds(
         if (counts.keyframeAsked) stream.stats.keyframeRequested()
         for (received in frames) {
             stream.stats.frame(now, received.frame.timestamp, received.assemblyNs)
-            val showAt = stream.playout.schedule(now, received.frame.timestamp)
+            stream.playout.maxDelay = maxExtraDelay(profile()) - stream.pictureWait.current
+            stream.playout.schedule(now, received.frame.timestamp)
+            // With the lowest delay chosen, a quick picture matters more than matching the sound.
+            val wait = stream.pictureWait.towards(if (profile() == StreamProfile.LowLatency) 0 else stream.soundLag, now)
+            val showAt = maxOf(now, stream.playout.ideal + wait)
             stream.stats.playout(showAt - now)
             stream.videoDue.addLast(DueFrame(received.frame, showAt))
         }
@@ -320,7 +343,7 @@ internal class RemoteFeeds(
             updated = true
             if (BuildConfig.DEBUG) {
                 Log.i(STATS_TAG, "recv ${snapshot.describe()}")
-                stream.audio?.let { Log.i(STATS_TAG, "audio ${it.speedPpm} ppm against the sender, ${it.cutChunks} chunks cut, delay ${stream.playout.delay / 1_000_000} ms") }
+                stream.audio?.let { Log.i(STATS_TAG, "audio ${it.speedPpm} ppm against the sender, ${it.cutChunks} chunks cut, delay ${stream.playout.delay / 1_000_000} ms, picture waits ${stream.pictureWait.current / 1_000_000} of ${stream.soundLag / 1_000_000} ms for it") }
             }
         }
         if (updated) publishStats()
@@ -427,3 +450,5 @@ internal class RemoteFeeds(
         return next
     }
 }
+
+private fun maxExtraDelay(profile: StreamProfile) = profile.maxExtraDelayMs * NANOS_PER_MS

@@ -44,6 +44,7 @@ fn control_messages_match_the_fixture() {
         "control_feedlist_titles",
         &encode(6, &Control::FeedList(vec![FeedInfo { title: "Alpha: new tab".into(), ..FeedInfo::new("alpha", 720, 1080, 30, false) }, FeedInfo::new("camera", 1280, 720, 30, true)])),
     );
+    check("control_audio_nack", &encode(22, &Control::AudioNack { stream_id: 9, timestamps: vec![90000, -1920] }));
     check("control_keyframe", &encode(5, &Control::KeyframeRequest(9)));
     check("control_refused", &encode(7, &Control::SubscribeRefused { stream_id: 9, reason: Refusal::NotShared }));
     check("control_ack", &encode_ack(77));

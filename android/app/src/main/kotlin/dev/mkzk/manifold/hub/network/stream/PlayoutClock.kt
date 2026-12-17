@@ -6,14 +6,16 @@ import kotlin.math.abs
 // they stay together, and the offset shrinks slowly because sound played faster than it was made changes pitch.
 internal class PlayoutClock(
     private val window: Long = 3_000_000_000L,
-    private val maxDelay: Long = 60_000_000L,
+    var maxDelay: Long = 60_000_000L,
     private val minDelay: Long = 2_000_000L,
     private val spikeFactor: Double = 0.0,
     private val maxShrinkRate: Double = 1.0,
+    private val maxGrowRate: Double = 1.0,
+    private val jumpOver: Long = 0L,
 ) {
-    private class Sample(val arrivedAt: Long, val offset: Long)
+    private class Span(val from: Long, var quickest: Long, var slowest: Long)
 
-    private val samples = ArrayDeque<Sample>()
+    private val spans = ArrayDeque<Span>()
     private val timestamps = LongArray(KINDS)
     private val previousTimestamps = IntArray(KINDS)
     private val started = BooleanArray(KINDS)
@@ -42,17 +44,27 @@ internal class PlayoutClock(
 
         val madeAt = timestamps[kind] * 1_000_000_000L / 90_000L
         val offset = arrivedAt - madeAt
-        samples.addLast(Sample(arrivedAt, offset))
-        while (samples.first().arrivedAt < arrivedAt - window) samples.removeFirst()
-        val quickest = samples.minOf { it.offset }
+        val latest = spans.lastOrNull()
+        if (latest == null || arrivedAt - latest.from >= SPAN) {
+            spans.addLast(Span(arrivedAt, offset, offset))
+        } else {
+            latest.quickest = minOf(latest.quickest, offset)
+            latest.slowest = maxOf(latest.slowest, offset)
+        }
+        while (spans.first().from < arrivedAt - window) spans.removeFirst()
+        val quickest = spans.minOf { it.quickest }
 
         deviation += (abs(offset - quickest) - deviation) / 16.0
-        val wanted = if (spikeFactor > 0.0) maxOf(deviation * 2, (samples.maxOf { it.offset } - quickest) * spikeFactor) else deviation * 2
+        val wanted = if (spikeFactor > 0.0) maxOf(deviation * 2, (spans.maxOf { it.slowest } - quickest) * spikeFactor) else deviation * 2
         delay = wanted.toLong().coerceAtMost(maxDelay) + minDelay
 
         val target = quickest + delay
         val elapsed = (arrivedAt - lastArrival).coerceAtLeast(0L)
-        lead = if (lead == Long.MIN_VALUE || target >= lead) target else maxOf(target, lead - (elapsed * maxShrinkRate).toLong())
+        lead = when {
+            lead == Long.MIN_VALUE || target - lead > jumpOver -> target
+            target > lead -> minOf(target, lead + (elapsed * maxGrowRate).toLong())
+            else -> maxOf(target, lead - (elapsed * maxShrinkRate).toLong())
+        }
         lastArrival = arrivedAt
         ideal = madeAt + lead
         return maxOf(arrivedAt, ideal)
@@ -60,5 +72,6 @@ internal class PlayoutClock(
 
     private companion object {
         const val KINDS = 2
+        const val SPAN = 100_000_000L
     }
 }

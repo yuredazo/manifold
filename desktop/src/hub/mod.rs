@@ -305,6 +305,7 @@ impl Hub {
             return;
         };
         self.port_taken = false;
+        system::widen_receive_buffer(&socket);
         let Ok(receiver) = socket.try_clone() else { return };
         let _ = receiver.set_read_timeout(Some(Duration::from_millis(200)));
         let stop = Arc::new(AtomicBool::new(false));

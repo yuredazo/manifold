@@ -112,4 +112,17 @@ class StreamStatsTest {
         )
         assertEquals("alpha  29.8 fps  2410 kbps  rtt ? ms", snapshot.copy(rttMs = null).headline())
     }
+
+    @Test
+    fun theDelayShownCountsEveryStepNotOnlyTheTrip() {
+        val stats = ReceiveStats(0)
+        stats.frame(0, 0, 4_000_000)
+        stats.playout(450_000_000)
+        val window = stats.window(1_000_000_000)!!
+        val sender = Control.SenderStats(streamId = 1, bitrateKbps = 1_000, fps10 = 300, encodeMs10 = 120, sendMs10 = 30)
+
+        assertEquals(460, StreamSnapshot("alpha", "PC", "key", window, rttMs = 6f, sender = null).delayMs())
+        assertEquals(470, StreamSnapshot("alpha", "PC", "key", window, rttMs = 6f, sender = sender).delayMs())
+        assertNull("nothing shown yet", StreamSnapshot("alpha", "PC", "key", stats.window(2_000_000_000)!!, rttMs = 6f, sender = null).delayMs())
+    }
 }
