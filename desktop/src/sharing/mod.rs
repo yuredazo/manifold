@@ -488,6 +488,15 @@ impl Sharing {
         self.feeds_changed = true;
     }
 
+    pub fn move_share(&mut self, feed_name: &str, to: usize) {
+        let Some(from) = self.named(feed_name) else { return };
+        let window = self.shared.remove(from);
+        self.shared.insert(to.min(self.shared.len()), window);
+        self.save_all();
+        self.changed = true;
+        self.feeds_changed = true;
+    }
+
     pub fn on_subscribe(&mut self, device: &Device, request: &Subscribe, endpoint: &mut Endpoint) {
         let current = endpoint.book().find(&device.public_key).cloned();
         let refusal = match current {
@@ -895,6 +904,25 @@ mod tests {
         sharing.shared[0].watchers = (1..=4).map(|id| watcher(HERE, id, 2000)).collect();
         assert!(!sharing.can_watch_here("Model"));
         assert!(!sharing.at_stream_limit("laptop"));
+    }
+
+    #[test]
+    fn a_moved_share_takes_its_new_place_and_the_order_is_saved() {
+        let saved = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let (out, _inputs) = std::sync::mpsc::channel();
+        let written = saved.clone();
+        let mut sharing = Sharing::new(Capture::new(out.clone()), out, None, move |text| *written.lock().unwrap() = text.to_string());
+        for name in ["one", "two", "three"] {
+            sharing.shared.push(SharedWindow { feed_name: name.into(), ..lantern_share(false) });
+        }
+        let names = |shares: &[SharedWindow]| shares.iter().map(|share| share.feed_name.clone()).collect::<Vec<_>>();
+        sharing.move_share("one", 2);
+        assert_eq!(names(&sharing.shared), ["two", "three", "one"]);
+        sharing.move_share("one", 1);
+        sharing.move_share("gone", 0);
+        sharing.move_share("two", 99);
+        assert_eq!(names(&sharing.shared), ["one", "three", "two"]);
+        assert_eq!(names(&saved::decode_shares(Some(&saved.lock().unwrap()))), ["one", "three", "two"]);
     }
 
     #[test]

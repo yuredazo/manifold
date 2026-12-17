@@ -209,6 +209,8 @@
     <string name="preview_touch_direct">Touch: tap where you want to click</string>
     <string name="preview_keyboard">Type on the other device</string>
     <string name="preview_keyboard_close">Close the keyboard</string>
+    <string name="preview_keyboard_phone">Use the phone\'s keyboard</string>
+    <string name="preview_keyboard_pc">Use the PC keys</string>
     <string name="preview_refused">The preview couldn\'t start. Close it and try again.</string>
     <string name="feed_more_watchers">+%1$d more</string>
 

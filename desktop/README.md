@@ -36,9 +36,9 @@ It works the other way round too, with "Allow pairing for two minutes" on this s
 
 ## Watching and sharing
 
-The Watch page lists the feeds of paired devices. Click one to open it in its own window, and close the window to stop. A sound-only feed plays without a window.
+The Watch page lists the feeds of paired devices. Click one to open it in its own window, and close the window to stop. F11 fills the screen with it and F11 or Esc goes back. When a phone turns, its feed and the window turn with it. A sound-only feed plays without a window.
 
-On the Share page, "Share a window, display or camera" opens a picker. A window is shared with its application's sound, a display with everything the PC plays except Manifold. Options per share hide the picture, the title bar or the pointer and set the frame rate (24, 30, 45 or 60). Cameras appear once "Offer cameras" is on in Settings. Spout and Lantern senders are shared without sound, with their transparency unless "Keep transparency" is off.
+Drag the rows on the Share page into the order you want. "Share a window, display or camera" opens a picker. A window is shared with its application's sound, a display with everything the PC plays except Manifold. Options per share hide the picture, the title bar or the pointer and set the frame rate (24, 30, 45 or 60). Cameras appear once "Offer cameras" is on in Settings. Spout and Lantern senders are shared without sound, with their transparency unless "Keep transparency" is off.
 
 A source is captured only while a device watches it. Shares are remembered and found again after a restart or when the source comes back. "Stop all sharing", on the Share page and in the tray, withdraws every feed until you press Resume.
 

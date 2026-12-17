@@ -1,7 +1,8 @@
 use iced::widget::column;
 
 use super::widgets::{self, Row};
-use super::{Body, Message, icons};
+use super::reorder::{self, Entry};
+use super::{Body, Message, icons, motion, theme};
 use crate::capture::ShareKind;
 use crate::hub::Snapshot;
 
@@ -49,20 +50,20 @@ pub fn view(snapshot: &Snapshot) -> Body<'_> {
         let words = "No paired device may watch yet. Choose what each one can watch in Devices.".to_string();
         page = page.push(widgets::notice(icons::SHIELD_ALERT, words, None));
     }
+    let mut rows = Vec::new();
     for share in &snapshot.shares {
         let eye = if share.watched_here || share.can_watch_here {
             widgets::toggle_button(icons::EYE, share.watched_here, Message::WatchHere(share.feed.clone(), !share.watched_here))
         } else {
             widgets::disabled_button(icons::EYE)
         };
-        page = page.push(
-            Row::new(glyph(share.kind), share.label.as_str(), share.detail.as_str())
-                .lit(share.watching > 0)
-                .dim(snapshot.paused)
-                .trailing(eye)
-                .trailing(widgets::icon_button(icons::X, Message::Unshare(share.feed.clone())))
-                .view(),
-        );
+        let row = Row::new(glyph(share.kind), share.label.as_str(), share.detail.as_str())
+            .lit(share.watching > 0)
+            .dim(snapshot.paused)
+            .trailing(eye)
+            .trailing(widgets::icon_button(icons::X, Message::Unshare(share.feed.clone())));
+        rows.push(Entry { key: share.feed.clone(), row: motion::hover_surface(row.view(), theme::ROW, theme::ROW_HOVER) });
     }
+    page = page.push(reorder::list(rows, Message::MoveShare));
     Body::list(page.into()).action(widgets::icon_button(pause_glyph, pause)).pill(widgets::filled_pill(icons::PLUS, SHARE_LABEL, Message::OpenPicker))
 }

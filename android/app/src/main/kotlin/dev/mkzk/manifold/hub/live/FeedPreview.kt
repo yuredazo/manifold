@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -55,7 +57,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -71,8 +75,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
@@ -88,8 +94,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -106,10 +114,12 @@ import com.composables.icons.lucide.LayoutGrid
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Maximize
 import com.composables.icons.lucide.Minimize
+import com.composables.icons.lucide.Monitor
 import com.composables.icons.lucide.MousePointer2
 import com.composables.icons.lucide.PictureInPicture2
 import com.composables.icons.lucide.Pointer
 import com.composables.icons.lucide.RotateCwSquare
+import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.Volume2
 import com.composables.icons.lucide.VolumeX
 import com.composables.icons.lucide.X
@@ -125,6 +135,7 @@ import dev.mkzk.manifold.hub.live.control.DirectionPad
 import dev.mkzk.manifold.hub.live.control.GameButtons
 import dev.mkzk.manifold.hub.live.control.PAD_REPEAT_MS
 import dev.mkzk.manifold.hub.live.control.PadReader
+import dev.mkzk.manifold.hub.live.control.PhoneKeyboard
 import dev.mkzk.manifold.hub.live.control.RemoteKeyboard
 import dev.mkzk.manifold.hub.live.control.Stick
 import dev.mkzk.manifold.hub.live.control.ZoomStrip
@@ -133,6 +144,7 @@ import dev.mkzk.manifold.hub.live.control.rememberLoupe
 import dev.mkzk.manifold.hub.live.control.remoteMouse
 import dev.mkzk.manifold.hub.network.CopiedText
 import dev.mkzk.manifold.hub.network.PadRumble
+import dev.mkzk.manifold.hub.network.REMOTE_PREFIX
 import dev.mkzk.manifold.hub.network.RemoteAction
 import dev.mkzk.manifold.hub.ui.DangerInk
 import dev.mkzk.manifold.hub.ui.TextSecondary
@@ -144,13 +156,16 @@ import dev.mkzk.manifold.hub.ui.Zinc950
 import dev.mkzk.manifold.hub.ui.outfit
 import dev.mkzk.manifold.hub.ui.pillSpring
 import dev.mkzk.manifold.hub.ui.preferFastestMode
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
 private const val CONTROLS_SHOWN_MS = 3_000L
+private const val RESHAPE_AFTER_MS = 250L
 private const val CONTROL_PREFS = "remote_control"
 private const val MAGNIFY_KEY = "magnify"
+private const val PHONE_KEYBOARD_KEY = "phone_keyboard"
 
 // A swipe across the picture turns as far as the mouse crossing the shared window twice; once felt slow in a game.
 private const val LOOK_SPEED = 2f
@@ -158,6 +173,26 @@ private val SoundIconSize = 72.dp
 private val RailCell = 48.dp
 private val RailGap = 4.dp
 private val RailPad = 6.dp
+
+// Whether the stream has to start again in a new surface. A decoded picture from another device scales with its view, so it only
+// does when the feed turned. An app on this phone draws into the size it was given.
+internal fun needsNewSurface(built: IntSize, wanted: IntSize, remote: Boolean): Boolean {
+    val one = built.width.toLong() * wanted.height
+    val other = built.height.toLong() * wanted.width
+    if (abs(one - other) * 50 > maxOf(one, other)) return true
+    return !remote && built != wanted
+}
+
+// The feed at the largest this screen can show it either way up, so it stays sharp when zoomed and when the phone turns.
+internal fun streamSize(feed: IntSize, screen: IntSize): IntSize {
+    val scale = minOf(
+        1f,
+        maxOf(screen.width, screen.height).toFloat() / maxOf(feed.width, feed.height),
+        minOf(screen.width, screen.height).toFloat() / minOf(feed.width, feed.height),
+    )
+    fun even(length: Int) = maxOf(2, (length * scale).roundToInt() and 1.inv())
+    return IntSize(even(feed.width), even(feed.height))
+}
 
 internal class PreviewStats(val fps: Float, val delayMs: Int?)
 
@@ -195,13 +230,16 @@ internal fun FeedPreview(
     var typing by remember(feed.name) { mutableStateOf(false) }
     var pointer by remember(feed.name) { mutableStateOf(Offset(0.5f, 0.5f)) }
     if (!steering) typing = false
+    val zoom = rememberPictureZoom(feed.name)
+    LaunchedEffect(steering, inPictureInPicture, fill) { zoom.reset() }
     val keys = remember { FocusRequester() }
-    LaunchedEffect(steering) { if (steering) runCatching { keys.requestFocus() } }
+    LaunchedEffect(steering, typing) { if (steering && !typing) runCatching { keys.requestFocus() } }
     var shownView by remember(feed.name) { mutableStateOf<View?>(null) }
     var pictureSurface by remember(feed.name) { mutableStateOf<Surface?>(null) }
     val loupe = rememberLoupe(shownView)
     val controlPrefs = remember { context.getSharedPreferences(CONTROL_PREFS, Context.MODE_PRIVATE) }
     var magnify by remember { mutableStateOf(controlPrefs.getBoolean(MAGNIFY_KEY, true)) }
+    var phoneKeyboard by remember { mutableStateOf(controlPrefs.getBoolean(PHONE_KEYBOARD_KEY, false)) }
     val buttonLayouts = remember { ButtonLayouts(context, context.getString(R.string.layout_default, 1), context.getString(R.string.layout_controller)) }
     val haptics = LocalHapticFeedback.current
     val gameOnPc = session.subscription?.let { it in captured } ?: false
@@ -228,7 +266,10 @@ internal fun FeedPreview(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .pointerInput(steering) { if (!steering) detectTapGestures(onTap = { controls = !controls }, onDoubleTap = { if (feed.sound != Sound.ONLY) fill = !fill }) },
+                .pointerInput(steering, zoom) {
+                    if (!steering) detectTapGestures(onTap = { controls = !controls }, onDoubleTap = { if (feed.sound != Sound.ONLY) zoom.toggle(it - size.toSize().center) })
+                }
+                .then(if (steering || feed.sound == Sound.ONLY) Modifier else Modifier.pinchToZoom(zoom)),
             contentAlignment = Alignment.Center,
         ) {
             // A feed without a size fills the screen, since its sender draws for that shape.
@@ -242,31 +283,62 @@ internal fun FeedPreview(
             val beside = with(LocalDensity.current) { (maxWidth.toPx() - picture.right).coerceAtLeast(0f).toDp() }
             val enterPictureInPicture = rememberPictureInPicture(ratio, enabled = feed.sound != Sound.ONLY) { inPictureInPicture = it }
 
+            val screen = IntSize(constraints.maxWidth, constraints.maxHeight)
+            SideEffect { zoom.fit(picture.size, screen.toSize()) }
+            val remote = feed.packageName.startsWith(REMOTE_PREFIX)
+            val wanted = IntSize(picture.width.roundToInt(), picture.height.roundToInt())
+            var built by remember(session) { mutableStateOf(wanted) }
+            LaunchedEffect(wanted, inPictureInPicture) {
+                if (inPictureInPicture) return@LaunchedEffect
+                delay(RESHAPE_AFTER_MS)
+                if (needsNewSurface(built, wanted, remote)) built = wanted
+            }
+
             if (feed.sound == Sound.ONLY) {
                 LaunchedEffect(session) { refused = !session.start(null, 1, 1) }
                 Icon(Lucide.Volume2, contentDescription = null, modifier = Modifier.size(SoundIconSize), tint = Color.White.copy(alpha = 0.6f))
             } else {
                 Box(modifier = Modifier.requiredSize(pictureWidth, pictureWidth / ratio)) {
-                    if (feed.hasAlpha) Checkerboard()
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { viewContext ->
-                            pictureView(
-                                viewContext,
-                                texture = feed.hasAlpha || canControl,
-                                transparent = feed.hasAlpha,
-                                onReady = { surface, width, height ->
-                                    pictureSurface = surface
-                                    refused = !session.start(surface, width, height)
-                                },
-                                onGone = {
-                                    pictureSurface = null
-                                    session.stop()
-                                },
-                            )
-                                .also { shownView = it }
-                        },
-                    )
+                    if (feed.hasAlpha) {
+                        Box(
+                            Modifier.graphicsLayer {
+                                scaleX = zoom.scale
+                                scaleY = zoom.scale
+                                translationX = zoom.offset.x
+                                translationY = zoom.offset.y
+                            },
+                        ) { Checkerboard() }
+                    }
+                    key(built) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { viewContext ->
+                                pictureView(
+                                    viewContext,
+                                    texture = feed.hasAlpha || canControl,
+                                    transparent = feed.hasAlpha,
+                                    onReady = { surface, width, height ->
+                                        pictureSurface = surface
+                                        val known = remote && !feed.hasAlpha && feed.width > 0 && feed.height > 0
+                                        val size = if (known) streamSize(IntSize(feed.width, feed.height), screen) else IntSize(width, height)
+                                        refused = !session.start(surface, size.width, size.height)
+                                    },
+                                    onGone = {
+                                        pictureSurface = null
+                                        session.stop()
+                                    },
+                                )
+                                    .also { shownView = it }
+                            },
+                            // Set on the view itself: a layer around it would move a TextureView but leave a SurfaceView's picture behind.
+                            update = { view ->
+                                view.scaleX = zoom.scale
+                                view.scaleY = zoom.scale
+                                view.translationX = zoom.offset.x
+                                view.translationY = zoom.offset.y
+                            },
+                        )
+                    }
                 }
             }
             if (steering && feed.sound != Sound.ONLY) {
@@ -339,11 +411,11 @@ internal fun FeedPreview(
                 )
                 if (typing) {
                     Column(
-                        Modifier.align(Alignment.BottomCenter).padding(horizontal = if (beside >= RailCell) beside else 0.dp).safeDrawingPadding().padding(8.dp),
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = if (beside >= RailCell) beside else 0.dp).safeDrawingPadding().imePadding().padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ZoomStrip(pictureSurface, feed.width, feed.height, picture, pointer, Modifier.fillMaxWidth())
-                        RemoteKeyboard(steer)
+                        if (phoneKeyboard) PhoneKeyboard(pointer, steer, onClosed = { typing = false }) else RemoteKeyboard(steer)
                     }
                 } else if (game && !editingButtons) {
                     if (buttonLayouts.current.buttons.none { it.stick == Stick.LEFT }) {
@@ -375,6 +447,18 @@ internal fun FeedPreview(
                         )
                     }
                     add(RailItem(Lucide.Keyboard, stringResource(if (typing) R.string.preview_keyboard_close else R.string.preview_keyboard), active = typing) { typing = !typing })
+                    if (typing) {
+                        add(
+                            RailItem(
+                                if (phoneKeyboard) Lucide.Monitor else Lucide.Smartphone,
+                                stringResource(if (phoneKeyboard) R.string.preview_keyboard_pc else R.string.preview_keyboard_phone),
+                                active = false,
+                            ) {
+                                phoneKeyboard = !phoneKeyboard
+                                controlPrefs.edit().putBoolean(PHONE_KEYBOARD_KEY, phoneKeyboard).apply()
+                            },
+                        )
+                    }
                     add(RailItem(Lucide.X, stringResource(R.string.preview_control_stop), active = false) { steering = false })
                 }
                 val onGame = { pick: Boolean -> forced = pick }
@@ -449,7 +533,7 @@ private fun SideRails(tools: List<RailItem>, game: Boolean, onGame: (Boolean) ->
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val width = constraints.maxWidth.toFloat()
-        val height = constraints.maxHeight.toFloat()
+        val height = (constraints.maxHeight - WindowInsets.ime.getBottom(density)).toFloat()
         with(density) {
             val pillWidth = pillLength(1).toPx()
             val inset = { band: Float -> ((band - pillWidth) / 2).coerceAtLeast(RailPad.toPx()) }
@@ -463,7 +547,7 @@ private fun SideRails(tools: List<RailItem>, game: Boolean, onGame: (Boolean) ->
                 hole.bottom > (height - plainMode) / 2 && hole.top < (height + plainMode) / 2
             val split = if (around) hole.height.coerceAtLeast(RailGap.toPx()) else RailGap.toPx()
             val modeTop = if (around) hole.center.y - (RailPad + RailCell).toPx() - split / 2 else (height - plainMode) / 2
-            val toolsTop = (height - pillLength(tools.size).toPx()) / 2
+            val toolsTop = ((height - pillLength(tools.size).toPx()) / 2).coerceAtLeast(0f)
             ToolsPill(tools, vertical = true, modifier = Modifier.offset { IntOffset(toolsX.roundToInt(), toolsTop.roundToInt()) })
             ModePill(game, vertical = true, onGame = onGame, split = split.toDp(), modifier = Modifier.offset { IntOffset(modeX.roundToInt(), modeTop.roundToInt()) })
         }

@@ -255,18 +255,19 @@ impl Renderer {
         Ok(())
     }
 
+    pub fn picture_size(&self) -> Option<(u32, u32)> {
+        let (width, height) = (self.shown.0, if self.stacked { self.shown.1 / 2 } else { self.shown.1 });
+        (width > 0 && height > 0).then_some((width, height))
+    }
+
     pub fn draw(&mut self) -> Result<()> {
         let Some(target) = self.target.clone() else { return Ok(()) };
         let description = unsafe { self.swap.GetDesc1()? };
         let (width, height) = (description.Width as f32, description.Height as f32);
         unsafe {
             self.context.ClearRenderTargetView(&target, &[0.0, 0.0, 0.0, 1.0]);
-            if let Some(planes) = &self.planes
-                && self.shown.0 > 0
-                && self.shown.1 > 0
-            {
-                let picture_height = if self.stacked { self.shown.1 as f32 / 2.0 } else { self.shown.1 as f32 };
-                let aspect = self.shown.0 as f32 / picture_height;
+            if let (Some(planes), Some(size)) = (&self.planes, self.picture_size()) {
+                let aspect = size.0 as f32 / size.1 as f32;
                 let (fit_width, fit_height) = if width / height > aspect { (height * aspect, height) } else { (width, width / aspect) };
                 let viewport = D3D11_VIEWPORT {
                     TopLeftX: ((width - fit_width) / 2.0).round(),

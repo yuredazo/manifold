@@ -2,6 +2,7 @@ mod devices;
 mod icons;
 mod motion;
 mod picker;
+mod reorder;
 mod settings;
 mod share;
 mod sheets;
@@ -115,6 +116,7 @@ enum Message {
     StopWatching(String, String),
     Unshare(String),
     WatchHere(String, bool),
+    MoveShare(String, usize),
     Pause(bool),
     StopControl(String),
     DismissProblem,
@@ -382,6 +384,7 @@ impl App {
             Message::StopWatching(device, feed) => self.send(Command::StopWatching(device, feed)),
             Message::Unshare(feed) => self.send(Command::Unshare(feed)),
             Message::WatchHere(feed, on) => self.send(Command::WatchHere(feed, on)),
+            Message::MoveShare(feed, to) => self.send(Command::MoveShare(feed, to)),
             Message::Pause(paused) => self.send(Command::Pause(paused)),
             Message::StopControl(device) => self.send(Command::Allow(device, Permission::Control, false)),
             Message::DismissProblem => self.send(Command::DismissProblem),

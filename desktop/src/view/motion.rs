@@ -17,14 +17,14 @@ const PILL_SLIDE: Duration = Duration::from_millis(300);
 const SWITCH_SLIDE: Duration = Duration::from_millis(200);
 const GROW: Duration = Duration::from_millis(280);
 
-fn animations_enabled() -> bool {
+pub fn animations_enabled() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
     let mut enabled = windows::core::BOOL(1);
     let read = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut enabled).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
     read.is_err() || enabled.as_bool()
 }
 
-fn ease_out(t: f32) -> f32 {
+pub fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(4)
 }
 

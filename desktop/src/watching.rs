@@ -1,4 +1,4 @@
-use crate::hub::{Input, now_ns};
+use crate::hub::{Input, now_ms, now_ns};
 use crate::player::{self, PlayerConfig, PlayerHandle, PlayerInput};
 use manifold_protocol::control::{Control, DEFAULT_FPS, FeedInfo, MAX_ALPHA_HEIGHT, MAX_ALPHA_WIDTH, MAX_DIMENSION, MAX_FPS, Subscribe};
 use manifold_protocol::devices::Device;
@@ -11,6 +11,8 @@ const REPORT_EVERY_NS: i64 = 500_000_000;
 const UNKNOWN_RTT_MS: f64 = 20.0;
 // Long enough to ride out a radio stall of about 150 ms.
 const MIN_NACK_INTERVAL_NS: i64 = 10_000_000;
+// A turning phone can report a size or two on the way, and each new stream costs its encoder a restart.
+const RESHAPE_AFTER_MS: i64 = 250;
 
 pub struct ViewerSession {
     pub stream_id: u16,
@@ -20,6 +22,9 @@ pub struct ViewerSession {
     device_name: String,
     sound_only: bool,
     with_audio: bool,
+    request: Subscribe,
+    reshape: Option<Reshape>,
+    player_id: u16,
     buffer: FrameBuffer,
     keyframes: KeyframeRequests,
     player: PlayerHandle,
@@ -28,6 +33,12 @@ pub struct ViewerSession {
     report_fragments: u32,
     report_resends: u32,
     report_lost_base: u64,
+}
+
+struct Reshape {
+    width: u16,
+    height: u16,
+    since: i64,
 }
 
 struct Preview {
@@ -111,9 +122,7 @@ impl Watching {
             return;
         }
         let alpha = feed.has_alpha && !feed.sound_only;
-        let (max_width, max_height) = if alpha { (MAX_ALPHA_WIDTH, MAX_ALPHA_HEIGHT) } else { (MAX_DIMENSION, MAX_DIMENSION) };
-        let width = if feed.width > 0 { feed.width } else { 1280 }.clamp(1, max_width);
-        let height = if feed.height > 0 { feed.height } else { 720 }.clamp(1, max_height);
+        let (width, height) = request_size(feed, alpha);
         let fps = if feed.fps > 0 { feed.fps.clamp(1, MAX_FPS) } else { DEFAULT_FPS };
         let kbps = request_kbps(width, height, alpha, fps, profile);
         let stream_id = self.next_stream_id();
@@ -132,6 +141,11 @@ impl Watching {
             },
             self.events.clone(),
         );
+        let request = Subscribe { stream_id, feed: feed.name.clone(), width, height, bitrate_kbps: kbps, audio: feed.has_audio, fps, alpha };
+        endpoint.send_to(&device.public_key, &Control::Subscribe(request.clone()));
+        if !feed.sound_only {
+            endpoint.send_to(&device.public_key, &Control::KeyframeRequest(stream_id));
+        }
         self.sessions.push(ViewerSession {
             stream_id,
             device_key: device.public_key.clone(),
@@ -140,6 +154,9 @@ impl Watching {
             device_name: device.name.clone(),
             sound_only: feed.sound_only,
             with_audio: feed.has_audio,
+            request,
+            reshape: None,
+            player_id: stream_id,
             buffer: FrameBuffer::default(),
             keyframes: KeyframeRequests::default(),
             player,
@@ -149,12 +166,32 @@ impl Watching {
             report_resends: 0,
             report_lost_base: 0,
         });
-        let request = Subscribe { stream_id, feed: feed.name.clone(), width, height, bitrate_kbps: kbps, audio: feed.has_audio, fps, alpha };
-        endpoint.send_to(&device.public_key, &Control::Subscribe(request));
-        if !feed.sound_only {
-            endpoint.send_to(&device.public_key, &Control::KeyframeRequest(stream_id));
-        }
         self.changed = true;
+    }
+
+    pub fn player_closed(&mut self, player_id: u16, endpoint: &mut Endpoint) {
+        self.stop_where(endpoint, |session| session.player_id == player_id);
+    }
+
+    // The sender fits its picture into the size that was asked for, so a feed that turned would stay small between bars.
+    // A new stream in the new shape replaces the old one, and the window stays.
+    fn reshape(&mut self, now_ms: i64, profile: StreamProfile, endpoint: &mut Endpoint) {
+        for index in 0..self.sessions.len() {
+            let Some(reshape) = self.sessions[index].reshape.take_if(|reshape| now_ms - reshape.since >= RESHAPE_AFTER_MS) else { continue };
+            let stream_id = self.next_stream_id();
+            let session = &mut self.sessions[index];
+            endpoint.send_to(&session.device_key, &Control::Unsubscribe(session.stream_id));
+            session.stream_id = stream_id;
+            let request = &mut session.request;
+            (request.stream_id, request.width, request.height) = (stream_id, reshape.width, reshape.height);
+            request.bitrate_kbps = request_kbps(request.width, request.height, request.alpha, request.fps, profile);
+            endpoint.send_to(&session.device_key, &Control::Subscribe(request.clone()));
+            endpoint.send_to(&session.device_key, &Control::KeyframeRequest(stream_id));
+            session.buffer = FrameBuffer::default();
+            session.keyframes = KeyframeRequests::default();
+            session.report_lost_base = 0;
+            session.player.send(PlayerInput::Resumed);
+        }
     }
 
     pub fn stop(&mut self, stream_id: u16, endpoint: &mut Endpoint) {
@@ -243,7 +280,8 @@ impl Watching {
     }
 
     // The first request may be lost, so it is repeated while the picture waits.
-    pub fn tick(&mut self, now_ms: i64, endpoint: &mut Endpoint) {
+    pub fn tick(&mut self, now_ms: i64, profile: StreamProfile, endpoint: &mut Endpoint) {
+        self.reshape(now_ms, profile, endpoint);
         for session in &mut self.sessions {
             if session.sound_only {
                 continue;
@@ -270,8 +308,24 @@ impl Watching {
                 session.label = feed.label().to_string();
                 session.player.send(PlayerInput::Retitle(format!("{} · {}", session.label, session.device_name)));
             }
+            let (width, height) = request_size(feed, session.request.alpha);
+            if session.sound_only || feed.width == 0 || feed.height == 0 || same_shape((width, height), (session.request.width, session.request.height)) {
+                session.reshape = None;
+            } else if session.reshape.as_ref().is_none_or(|reshape| (reshape.width, reshape.height) != (width, height)) {
+                session.reshape = Some(Reshape { width, height, since: now_ms() });
+            }
         }
     }
+}
+
+fn request_size(feed: &FeedInfo, alpha: bool) -> (u16, u16) {
+    let (max_width, max_height) = if alpha { (MAX_ALPHA_WIDTH, MAX_ALPHA_HEIGHT) } else { (MAX_DIMENSION, MAX_DIMENSION) };
+    (if feed.width > 0 { feed.width } else { 1280 }.clamp(1, max_width), if feed.height > 0 { feed.height } else { 720 }.clamp(1, max_height))
+}
+
+fn same_shape(a: (u16, u16), b: (u16, u16)) -> bool {
+    let (one, other) = (a.0 as u64 * b.1 as u64, a.1 as u64 * b.0 as u64);
+    one.abs_diff(other) * 50 <= one.max(other)
 }
 
 pub fn request_kbps(width: u16, height: u16, alpha: bool, fps: u8, profile: StreamProfile) -> u16 {
@@ -285,5 +339,82 @@ fn audio_buffer_ms(profile: StreamProfile) -> usize {
         StreamProfile::LowLatency => 60,
         StreamProfile::Balanced => 120,
         StreamProfile::Smooth => 300,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use manifold_protocol::crypto::KeyPair;
+    use manifold_protocol::devices::{DeviceBook, Identity};
+
+    fn phone_screen(width: u16, height: u16) -> FeedInfo {
+        FeedInfo { name: "Screen".into(), width, height, fps: 30, ..Default::default() }
+    }
+
+    fn watching_phone() -> (Watching, Device, Endpoint) {
+        let identity = Identity { keys: KeyPair::generate(), name: "PC".into() };
+        let endpoint = Endpoint::new(identity, DeviceBook::new(None, |_| {}), || 0, || 0);
+        let mut watching = Watching::new(std::sync::mpsc::channel().0);
+        let stream_id = watching.next_stream_id();
+        let request = Subscribe { stream_id, feed: "Screen".into(), width: 1080, height: 1920, bitrate_kbps: 4000, audio: true, fps: 30, alpha: false };
+        watching.sessions.push(ViewerSession {
+            stream_id,
+            device_key: "phone".into(),
+            feed_name: "Screen".into(),
+            label: "Screen".into(),
+            device_name: "Phone".into(),
+            sound_only: false,
+            with_audio: true,
+            request,
+            reshape: None,
+            player_id: stream_id,
+            buffer: FrameBuffer::default(),
+            keyframes: KeyframeRequests::default(),
+            player: PlayerHandle::unattached(),
+            frames: 12,
+            report_start: 0,
+            report_fragments: 0,
+            report_resends: 0,
+            report_lost_base: 0,
+        });
+        (watching, Device::new("phone", "Phone", None), endpoint)
+    }
+
+    #[test]
+    fn a_turned_feed_gets_a_new_stream_in_the_same_window() {
+        let (mut watching, phone, mut endpoint) = watching_phone();
+        watching.on_feeds(&phone, &[phone_screen(1920, 1080)], &mut endpoint);
+        watching.tick(now_ms(), StreamProfile::Balanced, &mut endpoint);
+        assert_eq!(watching.sessions[0].stream_id, 1, "the size has to settle first");
+
+        watching.tick(now_ms() + RESHAPE_AFTER_MS, StreamProfile::Balanced, &mut endpoint);
+        let session = &watching.sessions[0];
+        assert_eq!((session.stream_id, session.request.stream_id), (2, 2));
+        assert_eq!((session.request.width, session.request.height), (1920, 1080));
+        assert!(session.request.audio);
+        assert_eq!(session.player_id, 1);
+
+        watching.player_closed(1, &mut endpoint);
+        assert!(watching.sessions.is_empty());
+    }
+
+    #[test]
+    fn a_feed_that_turns_back_at_once_keeps_its_stream() {
+        let (mut watching, phone, mut endpoint) = watching_phone();
+        watching.on_feeds(&phone, &[phone_screen(1920, 1080)], &mut endpoint);
+        watching.on_feeds(&phone, &[phone_screen(1080, 1920)], &mut endpoint);
+        watching.tick(now_ms() + RESHAPE_AFTER_MS, StreamProfile::Balanced, &mut endpoint);
+        assert_eq!(watching.sessions[0].stream_id, 1);
+    }
+
+    #[test]
+    fn a_rounded_or_unknown_size_is_not_a_new_shape() {
+        let (mut watching, phone, mut endpoint) = watching_phone();
+        for feed in [phone_screen(1078, 1920), phone_screen(540, 960), phone_screen(0, 0)] {
+            watching.on_feeds(&phone, &[feed], &mut endpoint);
+            watching.tick(now_ms() + RESHAPE_AFTER_MS, StreamProfile::Balanced, &mut endpoint);
+            assert_eq!(watching.sessions[0].stream_id, 1);
+        }
     }
 }

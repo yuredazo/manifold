@@ -85,6 +85,7 @@ impl Hub {
                 self.picker = None;
             }
             Command::Unshare(feed) => self.sharing.unshare(&feed, &self.endpoint),
+            Command::MoveShare(feed, to) => self.sharing.move_share(&feed, to),
             Command::WatchHere(feed, false) => self.sharing.stop_watching_here(&feed, &self.endpoint),
             Command::WatchHere(feed, true) => {
                 let view = self.sharing.own_view(&feed).filter(|_| !self.watching.previewing(&feed));

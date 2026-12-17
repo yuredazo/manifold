@@ -80,6 +80,7 @@ pub enum Command {
     ListShareable,
     Share(Shareable, ShareOptions),
     Unshare(String),
+    MoveShare(String, usize),
     WatchHere(String, bool),
     Pause(bool),
     DismissProblem,
@@ -243,7 +244,7 @@ impl Hub {
             }
             Input::PlayerClosed(stream_id) => match self.watching.close_preview(stream_id) {
                 Some(feed) => self.sharing.stop_watching_here(&feed, &self.endpoint),
-                None => self.watching.stop(stream_id, &mut self.endpoint),
+                None => self.watching.player_closed(stream_id, &mut self.endpoint),
             },
             Input::Resolved(address, ip) => match ip {
                 Some(ip) => {
@@ -362,7 +363,7 @@ impl Hub {
         self.sharing.poll_capture(&mut self.endpoint);
         self.sharing.repeat_rumble(&mut self.endpoint);
         self.sharing.poll_clipboard(&mut self.endpoint);
-        self.watching.tick(now, &mut self.endpoint);
+        self.watching.tick(now, self.settings.stream_profile, &mut self.endpoint);
         if self.listening.is_none() {
             return;
         }
