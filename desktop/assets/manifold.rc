@@ -1,0 +1,29 @@
+#include "version.h"
+
+1 ICON "manifold.ico"
+
+// Common controls 6 holds functions that debug builds import and the old version lacks, so without it they don't start.
+1 24 "manifold.manifest"
+
+1 VERSIONINFO
+FILEVERSION VERSION_NUMBERS
+PRODUCTVERSION VERSION_NUMBERS
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Mikazuki Studio (MKZK)"
+            VALUE "FileDescription", "Manifold"
+            VALUE "FileVersion", VERSION_TEXT
+            VALUE "LegalCopyright", "Copyright (c) 2026 Mikazuki Yure"
+            VALUE "OriginalFilename", "manifold_hub.exe"
+            VALUE "ProductName", "Manifold"
+            VALUE "ProductVersion", VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

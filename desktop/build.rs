@@ -59,7 +59,7 @@ fn spout_sdk(out: &Path) -> PathBuf {
 const ICON_SIZES: [u32; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
 
 // Every size the shell asks for, as PNG entries in one .ico, drawn from the same white logo the window shows.
-fn write_icon(out: &Path) -> PathBuf {
+fn write_icon(out: &Path) {
     let svg = std::fs::read("assets/logo.svg").unwrap();
     let tree = resvg::usvg::Tree::from_data(&svg, &resvg::usvg::Options::default()).unwrap();
     let images: Vec<Vec<u8>> = ICON_SIZES
@@ -84,15 +84,13 @@ fn write_icon(out: &Path) -> PathBuf {
     for png in &images {
         ico.extend_from_slice(png);
     }
-    let icon = out.join("manifold.ico");
-    std::fs::write(&icon, ico).unwrap();
-    let script = out.join("app.rc");
-    // rc reads the path as a C string, so its backslashes are doubled.
-    let quoted = |path: &Path| path.display().to_string().replace('\\', "\\\\");
-    // Common controls 6 holds functions that debug builds import and the old version lacks, so without it they don't start.
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("manifold.manifest");
-    std::fs::write(&script, format!("1 ICON \"{}\"\n1 24 \"{}\"\n", quoted(&icon), quoted(&manifest))).unwrap();
-    script
+    std::fs::write(out.join("manifold.ico"), ico).unwrap();
+}
+
+fn write_version(out: &Path) {
+    let version = std::env::var("CARGO_PKG_VERSION").unwrap();
+    let header = format!("#define VERSION_NUMBERS {},0\n#define VERSION_TEXT \"{version}\"\n", version.replace('.', ","));
+    std::fs::write(out.join("version.h"), header).unwrap();
 }
 
 fn main() {
@@ -128,7 +126,11 @@ fn build_windows_parts() {
     }
     println!("cargo:rerun-if-changed=native");
 
-    embed_resource::compile(write_icon(&out), embed_resource::NONE).manifest_optional().unwrap();
+    write_icon(&out);
+    write_version(&out);
+    embed_resource::compile("assets/manifold.rc", embed_resource::NONE).manifest_optional().unwrap();
+    println!("cargo:rerun-if-changed=Cargo.toml");
+    println!("cargo:rerun-if-changed=assets/manifold.rc");
     println!("cargo:rerun-if-changed=assets/logo.svg");
     println!("cargo:rerun-if-changed=assets/manifold.manifest");
 }
