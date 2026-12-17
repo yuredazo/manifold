@@ -9,6 +9,7 @@ use crate::hub::Snapshot;
 const SOURCE: &str = "https://github.com/yuredazo/manifold";
 const SECURITY: &str = "https://github.com/yuredazo/manifold/blob/main/SECURITY.md";
 const PRIVACY: &str = include_str!("../../../PRIVACY.md");
+const CHANGELOG: &str = include_str!("../../../CHANGELOG.md");
 
 #[derive(Clone, Copy)]
 pub enum Setting {
@@ -132,6 +133,7 @@ pub fn view(snapshot: &Snapshot) -> Body<'_> {
         vec![
             link(icons::CODE, "Source code", icons::EXTERNAL_LINK, Message::OpenUrl(SOURCE)),
             link(icons::BUG, "Report a vulnerability", icons::EXTERNAL_LINK, Message::OpenUrl(SECURITY)),
+            link(icons::HISTORY, "Changelog", icons::CHEVRON_RIGHT, Message::OpenScreen(Screen::Changelog)),
             link(icons::FILE_TEXT, "Acknowledgements", icons::CHEVRON_RIGHT, Message::OpenScreen(Screen::Acknowledgements)),
             link(icons::SHIELD, "Privacy Policy", icons::CHEVRON_RIGHT, Message::OpenScreen(Screen::Privacy)),
         ],
@@ -163,7 +165,47 @@ pub fn privacy<'a>() -> Body<'a> {
     Body::list(container(page).padding(Padding { top: 4.0, right: 16.0, bottom: 16.0, left: 16.0 }).into())
 }
 
+fn versions(markdown: &str) -> Vec<(&str, Vec<&str>)> {
+    let mut versions: Vec<(&str, Vec<&str>)> = Vec::new();
+    for line in markdown.lines() {
+        if let Some(version) = line.strip_prefix("## ") {
+            versions.push((version.trim(), Vec::new()));
+        } else if let (Some(entry), Some((_, lines))) = (line.strip_prefix("- "), versions.last_mut()) {
+            lines.push(entry.trim());
+        }
+    }
+    versions
+}
+
+pub fn changelog<'a>() -> Body<'a> {
+    let mut page = column![].spacing(20);
+    for (version, lines) in versions(CHANGELOG) {
+        let title = text(version).size(14).font(theme::FONT_MEDIUM).style(theme::tinted(theme::ZINC_50));
+        let entries = lines.into_iter().map(|words| text(words).size(13).style(theme::tinted(theme::TEXT_SECONDARY)).wrapping(Wrapping::WordOrGlyph).width(Length::Fill).into());
+        page = page.push(column![title, column(entries).spacing(8)].spacing(8));
+    }
+    Body::list(container(page).padding(Padding { top: 4.0, right: 16.0, bottom: 16.0, left: 16.0 }).into())
+}
+
 fn link_with<'a>(title: &'a str, detail: &'a str, on_press: Message) -> Element<'a, Message> {
     let face = item(icons::CODE, title, Some(detail), widgets::icon(icons::EXTERNAL_LINK, 18.0, theme::TEXT_SECONDARY), theme::ZINC_50);
     mouse_area(motion::hover_surface(face, theme::LINK, theme::LINK_HOVER)).on_press(on_press).interaction(iced::mouse::Interaction::Pointer).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_newest_changelog_entry_is_this_version() {
+        let versions = versions(CHANGELOG);
+        assert_eq!(versions.first().map(|(version, _)| *version), Some(env!("CARGO_PKG_VERSION")));
+        assert!(versions.iter().all(|(_, lines)| !lines.is_empty()));
+    }
+
+    #[test]
+    fn changelog_lines_belong_to_the_version_above_them() {
+        let parsed = versions("# Changelog\n\n## 0.2.0\n\n- Two\n- Three\n\n## 0.1.0\n\n- One\n");
+        assert_eq!(parsed, vec![("0.2.0", vec!["Two", "Three"]), ("0.1.0", vec!["One"])]);
+    }
 }

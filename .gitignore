@@ -11,5 +11,6 @@ keystore.properties
 /manifold-release.key
 /scripts/release.py
 /target
+/.wrangler/
 /android/app/src/main/jniLibs/
 /android/rust/target/

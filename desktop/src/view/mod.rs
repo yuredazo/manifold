@@ -28,7 +28,7 @@ const OUTFIT_SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/Outfit-SemiBol
 const BAR_HEIGHT: f32 = 48.0;
 const PILL_HEIGHT: f32 = 44.0;
 const FLOAT_INSET: f32 = 12.0;
-const PLACES: usize = 8;
+const PLACES: usize = 9;
 
 pub enum Event {
     Snapshot(Arc<Snapshot>),
@@ -73,6 +73,7 @@ impl Place {
             Place::Screen(Screen::Settings) => 5,
             Place::Screen(Screen::Acknowledgements) => 6,
             Place::Screen(Screen::Privacy) => 7,
+            Place::Screen(Screen::Changelog) => 8,
         }
     }
 }
@@ -84,6 +85,7 @@ enum Screen {
     Settings,
     Acknowledgements,
     Privacy,
+    Changelog,
 }
 
 #[derive(Clone)]
@@ -394,7 +396,7 @@ impl App {
 
     fn back(&mut self) {
         self.screen = match self.screen {
-            Some(Screen::Acknowledgements | Screen::Privacy) => Some(Screen::Settings),
+            Some(Screen::Acknowledgements | Screen::Privacy | Screen::Changelog) => Some(Screen::Settings),
             _ => None,
         };
     }
@@ -472,6 +474,7 @@ impl App {
             Screen::Settings => Some(("Settings".into(), settings::view(snapshot))),
             Screen::Acknowledgements => Some(("Acknowledgements".into(), settings::acknowledgements())),
             Screen::Privacy => Some(("Privacy Policy".into(), settings::privacy())),
+            Screen::Changelog => Some(("Changelog".into(), settings::changelog())),
         }
     }
 
@@ -560,7 +563,7 @@ mod tests {
 
     #[test]
     fn every_screen_has_a_layer_of_its_own() {
-        let screens = [Screen::Device(String::new()), Screen::Picker, Screen::Settings, Screen::Acknowledgements, Screen::Privacy];
+        let screens = [Screen::Device(String::new()), Screen::Picker, Screen::Settings, Screen::Acknowledgements, Screen::Privacy, Screen::Changelog];
         let mut keys: Vec<usize> = [Page::Watch, Page::Share, Page::Devices].map(Place::Tab).into_iter().chain(screens.map(Place::Screen)).map(|place| place.key()).collect();
         keys.sort_unstable();
         assert_eq!(keys, (0..PLACES).collect::<Vec<_>>());

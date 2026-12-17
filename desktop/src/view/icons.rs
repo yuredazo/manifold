@@ -40,6 +40,7 @@ icons! {
     CODE = "code",
     EXTERNAL_LINK = "external-link",
     FILE_TEXT = "file-text",
+    HISTORY = "history",
     LOCK = "lock",
     PANEL_BOTTOM = "panel-bottom",
     POWER = "power",

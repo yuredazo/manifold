@@ -53,7 +53,7 @@ Without it the release build is signed with the debug key; do not publish such a
 
 ## Releases
 
-Releases are signed and published to Lostscapes by the maintainer. Both hubs carry the same version, so raise `versionName` and `versionCode` in `android/app/build.gradle.kts` and `version` in `desktop/Cargo.toml` together. There is no CI.
+Releases are signed and published to Lostscapes by the maintainer. Both hubs carry the same version, so raise `versionName` and `versionCode` in `android/app/build.gradle.kts` and `version` in `desktop/Cargo.toml` together, and add the new lines at the top of `CHANGELOG.md` (Windows) and `android/CHANGELOG.md`. Both hubs show theirs in Settings, Lostscapes shows the newest lines as What's New, and a test on each side checks that the newest entry is the current version. There is no CI.
 
 ## Style
 
