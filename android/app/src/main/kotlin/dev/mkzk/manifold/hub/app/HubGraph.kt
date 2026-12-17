@@ -3,6 +3,7 @@ package dev.mkzk.manifold.hub.app
 import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.SharedPreferences
 import android.hardware.camera2.CameraManager
 import android.net.ConnectivityManager
@@ -47,7 +48,8 @@ internal class HubGraph(app: Application) {
     init {
         val access = app.getSharedPreferences("access", Context.MODE_PRIVATE)
         registry = Registry(
-            book = AccessBook(access.getString(BOOK_KEY, null)) { access.edit().putString(BOOK_KEY, it).apply() },
+            book = AccessBook(access.getString(BOOK_KEY, null)) { access.edit().putString(BOOK_KEY, it).apply() }
+                .apply { keepInstalled(app.packageManager::isInstalled) },
             ownUid = Process.myUid(),
         )
 
@@ -111,6 +113,13 @@ internal class HubGraph(app: Application) {
             Core::newPrivateKey,
             Core::publicKeyOf,
         )
+}
+
+private fun PackageManager.isInstalled(packageName: String): Boolean = try {
+    getApplicationInfo(packageName, 0)
+    true
+} catch (_: PackageManager.NameNotFoundException) {
+    false
 }
 
 internal val Context.hubGraph: HubGraph get() = (applicationContext as HubApp).graph

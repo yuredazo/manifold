@@ -113,4 +113,19 @@ class AccessBookTest {
         assertTrue(book.apps.value.isEmpty())
         assertFalse(saved.last().contains("app.chat"))
     }
+
+    @Test
+    fun anAppThatIsNoLongerInstalledIsForgotten() {
+        val saved = mutableListOf<String>()
+        val book = book("app.chat\tALLOWED\taaaa\taaaa\tChat\napp.gone\tALLOWED\tbbbb\tbbbb\tGone", saved)
+
+        book.keepInstalled { it == "app.chat" }
+
+        assertEquals(listOf("app.chat"), book.apps.value.map { it.packageName })
+        assertEquals(Access.ALLOWED, book.decide(chat))
+        assertFalse(saved.single().contains("app.gone"))
+
+        book.keepInstalled { it == "app.chat" }
+        assertEquals("nothing new to save", 1, saved.size)
+    }
 }

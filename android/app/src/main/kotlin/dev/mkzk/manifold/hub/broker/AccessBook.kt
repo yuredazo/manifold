@@ -58,6 +58,11 @@ internal class AccessBook(stored: String?, private val save: (String) -> Unit) {
         if (entries.remove(packageName) != null) changed()
     }
 
+    // Android does not always say that an app was removed, so a decision can outlive its app.
+    fun keepInstalled(installed: (String) -> Boolean) {
+        if (entries.keys.retainAll(installed)) changed()
+    }
+
     private fun changed() {
         publish()
         save(entries.entries.joinToString("\n") { (pkg, e) ->
