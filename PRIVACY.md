@@ -34,7 +34,7 @@ Other Android apps can share feeds through Manifold. An app receives feeds only 
 
 ## What stays on your device
 
-On Windows, Manifold keeps its files in %APPDATA%\Manifold: your settings, its pairing key (encrypted by Windows DPAPI), the devices you paired with their addresses and what you allow them, the windows, displays, and cameras you share with their titles and program names, and a network log of up to 100 KB with device names, addresses, and the reasons connections dropped.
+On Windows, Manifold keeps its files in %APPDATA%\Manifold: your settings, window position, its pairing key (encrypted by Windows DPAPI), the devices you paired with their addresses and what you allow them, the windows, displays, and cameras you share with their titles and program names, and a network log of up to 100 KB with device names, addresses, and the reasons connections dropped.
 
 Three optional Windows features add something outside that folder, and turning each one off removes it:
 

@@ -5,6 +5,7 @@ mod capture;
 mod discovery;
 mod hub;
 mod instance;
+mod placement;
 mod player;
 mod remote;
 mod secure;

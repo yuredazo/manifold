@@ -22,6 +22,7 @@ use crate::capture::Shareable;
 use crate::hub::{Command, DeviceView, Helper, Input, Pairing, Permission, Snapshot};
 
 const WINDOW_SIZE: Size = Size::new(380.0, 600.0);
+const SAVE_POSITION_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 const OUTFIT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/Outfit-Regular.ttf");
 const OUTFIT_MEDIUM: &[u8] = include_bytes!("../../assets/fonts/Outfit-Medium.ttf");
 const OUTFIT_SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/Outfit-SemiBold.ttf");
@@ -94,6 +95,8 @@ enum Message {
     Show,
     Quit,
     Opened(u64),
+    Moved,
+    SavePosition,
     Close,
     Drag,
     Minimize,
@@ -168,6 +171,8 @@ impl<'a> Body<'a> {
 struct App {
     out: Sender<Input>,
     started_hidden: bool,
+    window: Option<u64>,
+    moved: bool,
     snapshot: Option<Arc<Snapshot>>,
     page: Page,
     screen: Option<Screen>,
@@ -196,7 +201,7 @@ pub fn run(hidden: bool, out: Sender<Input>, events: mpsc::UnboundedReceiver<Eve
             size: WINDOW_SIZE,
             position: window::Position::Centered,
             resizable: false,
-            visible: !hidden,
+            visible: false,
             exit_on_close_request: false,
             decorations: false,
             platform_specific: window::settings::PlatformSpecific {
@@ -210,12 +215,14 @@ pub fn run(hidden: bool, out: Sender<Input>, events: mpsc::UnboundedReceiver<Eve
         .font(OUTFIT_MEDIUM)
         .font(OUTFIT_SEMIBOLD)
         .default_font(theme::FONT_REGULAR)
-        .subscription(|_app| {
+        .subscription(|app| {
             Subscription::batch([
+                if app.moved { iced::time::every(SAVE_POSITION_EVERY).map(|_| Message::SavePosition) } else { Subscription::none() },
                 window::close_requests().map(|_id| Message::Close),
                 // Every press counts, since a focused field takes Escape for itself and one press should still close the sheet.
                 iced::event::listen_with(|event, _status, _window| match event {
                     iced::Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. }) => Some(Message::Escape),
+                    iced::Event::Window(window::Event::Moved(_)) => Some(Message::Moved),
                     _ => None,
                 }),
                 Subscription::run(incoming).map(|event| match event {
@@ -228,9 +235,13 @@ pub fn run(hidden: bool, out: Sender<Input>, events: mpsc::UnboundedReceiver<Eve
         .run()
 }
 
+fn show() -> Task<Message> {
+    window::latest().and_then(|id| window::set_mode(id, window::Mode::Windowed).chain(window::minimize(id, false)).chain(window::gain_focus(id)))
+}
+
 impl App {
     fn boot(started_hidden: bool, out: Sender<Input>) -> (Self, Task<Message>) {
-        let app = Self { out, started_hidden, snapshot: None, page: Page::Watch, screen: None, leaving: None, forward: true, turns: 0, picked: None, listed: None, choices: picker::Choices::default(), sheet: None, sheet_open: false, typed: String::new(), pairing: Pairing::None, shown_device: None };
+        let app = Self { out, started_hidden, window: None, moved: false, snapshot: None, page: Page::Watch, screen: None, leaving: None, forward: true, turns: 0, picked: None, listed: None, choices: picker::Choices::default(), sheet: None, sheet_open: false, typed: String::new(), pairing: Pairing::None, shown_device: None };
         (app, window::latest().and_then(window::raw_id::<Message>).map(Message::Opened))
     }
 
@@ -280,18 +291,29 @@ impl App {
                 }
                 self.snapshot = Some(snapshot);
             }
-            Message::Opened(raw) => crate::set_window_icon(raw),
-            Message::Show => {
-                return window::latest().and_then(|id| window::set_mode(id, window::Mode::Windowed).chain(window::minimize(id, false)).chain(window::gain_focus(id)));
+            Message::Opened(raw) => {
+                crate::set_window_icon(raw);
+                crate::placement::restore(raw);
+                self.window = Some(raw);
+                if !self.started_hidden {
+                    return show();
+                }
             }
+            Message::Moved => self.moved = true,
+            Message::SavePosition => self.save_position(),
+            Message::Show => return show(),
             Message::Close => {
+                self.save_position();
                 let to_tray = self.started_hidden || self.snapshot.as_ref().is_some_and(|snapshot| snapshot.close_to_tray);
                 if to_tray {
                     return window::latest().and_then(|id| window::set_mode(id, window::Mode::Hidden));
                 }
                 return self.quit();
             }
-            Message::Quit => return self.quit(),
+            Message::Quit => {
+                self.save_position();
+                return self.quit();
+            }
             Message::Drag => return window::latest().and_then(window::drag),
             Message::Minimize => return window::latest().and_then(|id| window::minimize(id, true)),
             Message::Page(index) => {
@@ -430,6 +452,12 @@ impl App {
         }
         let dialog = self.sheet.as_ref().and_then(|sheet| sheets::sheet(sheet, snapshot, &self.typed, |key| self.device(snapshot, key)));
         motion::modal_host(dialog, self.sheet_open, Some(Message::CloseSheet), Message::SheetGone)
+    }
+
+    fn save_position(&mut self) {
+        if std::mem::take(&mut self.moved) && let Some(window) = self.window {
+            crate::placement::save(window);
+        }
     }
 
     fn quit(&self) -> Task<Message> {
