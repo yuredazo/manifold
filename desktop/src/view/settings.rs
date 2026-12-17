@@ -1,3 +1,4 @@
+use iced::widget::text::Wrapping;
 use iced::widget::{Space, column, container, mouse_area, row, text};
 use iced::{Alignment, Element, Length, Padding};
 
@@ -7,6 +8,7 @@ use crate::hub::Snapshot;
 
 const SOURCE: &str = "https://github.com/yuredazo/manifold";
 const SECURITY: &str = "https://github.com/yuredazo/manifold/blob/main/SECURITY.md";
+const PRIVACY: &str = include_str!("../../../PRIVACY.md");
 
 #[derive(Clone, Copy)]
 pub enum Setting {
@@ -130,6 +132,7 @@ pub fn view(snapshot: &Snapshot) -> Body<'_> {
             link(icons::CODE, "Source code", icons::EXTERNAL_LINK, Message::OpenUrl(SOURCE)),
             link(icons::BUG, "Report a vulnerability", icons::EXTERNAL_LINK, Message::OpenUrl(SECURITY)),
             link(icons::FILE_TEXT, "Acknowledgements", icons::CHEVRON_RIGHT, Message::OpenScreen(Screen::Acknowledgements)),
+            link(icons::SHIELD, "Privacy Policy", icons::CHEVRON_RIGHT, Message::OpenScreen(Screen::Privacy)),
         ],
     );
     let page = column![container(about).padding(Padding { top: 4.0, right: 8.0, bottom: 16.0, left: 8.0 }), column![window, sharing, project].spacing(14)];
@@ -143,6 +146,20 @@ pub fn acknowledgements<'a>() -> Body<'a> {
     }
     let list = group("Built on", rows);
     Body::list(container(list).padding(Padding { top: 4.0, right: 8.0, bottom: 0.0, left: 8.0 }).into())
+}
+
+pub fn privacy<'a>() -> Body<'a> {
+    let paragraph = |words: &'a str| text(words).size(13).style(theme::tinted(theme::TEXT_SECONDARY)).wrapping(Wrapping::WordOrGlyph).width(Length::Fill);
+    let mut page = column![].spacing(10);
+    for words in PRIVACY.lines().map(str::trim).filter(|words| !words.is_empty()) {
+        page = if let Some(heading) = words.strip_prefix("## ") {
+            let title = text(heading).size(14).font(theme::FONT_MEDIUM).style(theme::tinted(theme::ZINC_50));
+            page.push(container(title).padding(Padding { top: 8.0, ..Padding::ZERO }))
+        } else {
+            page.push(paragraph(words.strip_prefix("- ").unwrap_or(words)))
+        };
+    }
+    Body::list(container(page).padding(Padding { top: 4.0, right: 16.0, bottom: 16.0, left: 16.0 }).into())
 }
 
 fn link_with<'a>(title: &'a str, detail: &'a str, on_press: Message) -> Element<'a, Message> {

@@ -47,6 +47,7 @@ import dev.mkzk.manifold.hub.network.ui.DevicesScreen
 import dev.mkzk.manifold.hub.network.ui.PairingDialog
 import dev.mkzk.manifold.hub.screen.ScreenShareRow
 import dev.mkzk.manifold.hub.settings.AcknowledgementsPage
+import dev.mkzk.manifold.hub.settings.PrivacyPage
 import dev.mkzk.manifold.hub.settings.SettingsPage
 import dev.mkzk.manifold.hub.ui.Gutter
 import dev.mkzk.manifold.hub.ui.Zinc50
@@ -60,7 +61,7 @@ private val TabBarGap = 12.dp
 private enum class Tab(val title: Int) { Live(R.string.tab_live), Apps(R.string.tab_apps), Devices(R.string.tab_devices) }
 
 // In order of depth, so the slide direction follows from the order.
-private enum class Page { Main, Settings, Acknowledgements }
+private enum class Page { Main, Settings, Acknowledgements, Privacy }
 
 @Composable
 internal fun HubShell(
@@ -102,8 +103,14 @@ internal fun HubShell(
         label = "page",
     ) { shown ->
         when (shown) {
-            Page.Settings -> SettingsPage(openNotificationSettings, openAcknowledgements = { page = Page.Acknowledgements }, onBack = { page = Page.Main })
+            Page.Settings -> SettingsPage(
+                openNotificationSettings,
+                openAcknowledgements = { page = Page.Acknowledgements },
+                openPrivacy = { page = Page.Privacy },
+                onBack = { page = Page.Main },
+            )
             Page.Acknowledgements -> AcknowledgementsPage(onBack = { page = Page.Settings })
+            Page.Privacy -> PrivacyPage(onBack = { page = Page.Settings })
             Page.Main -> Surface(Modifier.fillMaxSize(), color = Zinc950, contentColor = Zinc50) {
                 Column {
                     TopBar(titles, pager, onSettings = { page = Page.Settings })

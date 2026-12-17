@@ -236,6 +236,7 @@
     <string name="about_license">License</string>
     <string name="app_name_plain">Manifold</string>
     <string name="about_tile_note">Version %1$s</string>
+    <string name="privacy_title">Privacy Policy</string>
     <string name="ack_title">Acknowledgements</string>
     <string name="ack_intro">Manifold is built on these open source projects. Tap one to read its license.</string>
     <string name="ack_all">All libraries</string>

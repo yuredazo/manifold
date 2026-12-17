@@ -27,7 +27,7 @@ const OUTFIT_SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/Outfit-SemiBol
 const BAR_HEIGHT: f32 = 48.0;
 const PILL_HEIGHT: f32 = 44.0;
 const FLOAT_INSET: f32 = 12.0;
-const PLACES: usize = 7;
+const PLACES: usize = 8;
 
 pub enum Event {
     Snapshot(Arc<Snapshot>),
@@ -71,6 +71,7 @@ impl Place {
             Place::Screen(Screen::Picker) => 4,
             Place::Screen(Screen::Settings) => 5,
             Place::Screen(Screen::Acknowledgements) => 6,
+            Place::Screen(Screen::Privacy) => 7,
         }
     }
 }
@@ -81,6 +82,7 @@ enum Screen {
     Picker,
     Settings,
     Acknowledgements,
+    Privacy,
 }
 
 #[derive(Clone)]
@@ -389,7 +391,7 @@ impl App {
 
     fn back(&mut self) {
         self.screen = match self.screen {
-            Some(Screen::Acknowledgements) => Some(Screen::Settings),
+            Some(Screen::Acknowledgements | Screen::Privacy) => Some(Screen::Settings),
             _ => None,
         };
     }
@@ -466,6 +468,7 @@ impl App {
             Screen::Picker => Some(("Share".into(), picker::view(snapshot, self.listed.as_deref(), self.picked.as_ref(), &self.choices))),
             Screen::Settings => Some(("Settings".into(), settings::view(snapshot))),
             Screen::Acknowledgements => Some(("Acknowledgements".into(), settings::acknowledgements())),
+            Screen::Privacy => Some(("Privacy Policy".into(), settings::privacy())),
         }
     }
 
@@ -546,4 +549,17 @@ fn pill_layer<'a>(pill: Option<Element<'a, Message>>, below: f32) -> Element<'a,
     let Some(pill) = pill else { return Space::new().into() };
     let padding = Padding { top: FLOAT_INSET, right: FLOAT_INSET, bottom: FLOAT_INSET + below, left: FLOAT_INSET };
     container(column![Space::new().height(Length::Fill), pill]).padding(padding).width(Length::Fill).height(Length::Fill).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_screen_has_a_layer_of_its_own() {
+        let screens = [Screen::Device(String::new()), Screen::Picker, Screen::Settings, Screen::Acknowledgements, Screen::Privacy];
+        let mut keys: Vec<usize> = [Page::Watch, Page::Share, Page::Devices].map(Place::Tab).into_iter().chain(screens.map(Place::Screen)).map(|place| place.key()).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, (0..PLACES).collect::<Vec<_>>());
+    }
 }

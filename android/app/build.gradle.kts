@@ -25,6 +25,10 @@ abstract class RustLicenses @Inject constructor(private val exec: ExecOperations
     @get:Input
     abstract val target: Property<String>
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val privacy: RegularFileProperty
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -68,6 +72,7 @@ abstract class RustLicenses @Inject constructor(private val exec: ExecOperations
             )
         }.sortedBy { (it["name"] as String).lowercase() }
         File(outputDir.get().asFile, "rust_crates.json").writeText(JsonOutput.toJson(mapOf("texts" to texts, "crates" to crates)))
+        privacy.get().asFile.copyTo(File(outputDir.get().asFile, "PRIVACY.md"), overwrite = true)
     }
 
     private fun standardTexts(license: String, authors: String): List<String> = buildList {
@@ -186,11 +191,12 @@ val buildRustAndroid = tasks.register<Exec>("buildRustAndroid") {
 
 val rustLicenses = tasks.register<RustLicenses>("rustLicenses") {
     group = "build"
-    description = "Lists the Rust crates built into the app with their license texts"
+    description = "Lists the Rust crates built into the app with their license texts, and adds the privacy policy"
     workspace.set(rootProject.layout.projectDirectory.dir("rust"))
     manifests.from(rootProject.file("rust/Cargo.lock"), rootProject.file("rust/Cargo.toml"), rootProject.file("../core/Cargo.toml"))
     roots.set(listOf("manifold-android"))
     target.set("aarch64-linux-android")
+    privacy.set(rootProject.layout.projectDirectory.file("../PRIVACY.md"))
     outputDir.set(layout.buildDirectory.dir("generated/licenses"))
 }
 

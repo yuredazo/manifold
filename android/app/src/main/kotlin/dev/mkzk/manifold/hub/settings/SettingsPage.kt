@@ -28,6 +28,7 @@ import com.composables.icons.lucide.Code
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Scale
+import com.composables.icons.lucide.Shield
 import dev.mkzk.manifold.hub.R
 import dev.mkzk.manifold.hub.ui.BackPage
 import dev.mkzk.manifold.hub.ui.PageCard
@@ -42,7 +43,7 @@ private const val REPO = "https://github.com/yuredazo/manifold"
 private const val MARK_SCALE = 1f / 0.46f
 
 @Composable
-internal fun SettingsPage(openNotificationSettings: () -> Unit, openAcknowledgements: () -> Unit, onBack: () -> Unit) {
+internal fun SettingsPage(openNotificationSettings: () -> Unit, openAcknowledgements: () -> Unit, openPrivacy: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val open = { url: String -> runCatching { uri.openUri(url) } }
@@ -71,6 +72,8 @@ internal fun SettingsPage(openNotificationSettings: () -> Unit, openAcknowledgem
             PageRow(stringResource(R.string.about_report), Lucide.Bug, onClick = { open("$REPO/blob/main/SECURITY.md") }, external = true)
         }
         PageCard(label = stringResource(R.string.settings_group_legal)) {
+            PageRow(stringResource(R.string.privacy_title), Lucide.Shield, onClick = openPrivacy)
+            PageDivider()
             PageRow(stringResource(R.string.ack_title), Lucide.FileText, onClick = openAcknowledgements)
             PageDivider()
             PageRow(stringResource(R.string.about_license), Lucide.Scale, onClick = { open("$REPO/blob/main/LICENSE") }, value = "Apache 2.0", external = true)
